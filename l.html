@@ -11,7 +11,8 @@
     <link rel="icon" type="image/x-icon" href="/assets/images/favicon.ico">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png">
     <link rel="apple-touch-icon" href="/assets/images/app-icon.png">
-    <meta name="theme-color" content="#f9faf9">
+    <meta name="theme-color" content="#f9faf9" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
     <link rel="stylesheet" href="/styles.css">
     <style>
         .lift-main {
@@ -33,14 +34,14 @@
         .lift-card {
             border: 1px solid var(--border);
             border-radius: var(--radius);
-            background: #fff;
+            background: var(--panel);
             padding: 32px 28px;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+            box-shadow: 0 4px 14px var(--shadow);
             font-family: 'Schoolbell', cursive;
             background-image: repeating-linear-gradient(transparent,
                     transparent 35px,
-                    #f0f0ee 35px,
-                    #f0f0ee 36px);
+                    var(--rule) 35px,
+                    var(--rule) 36px);
         }
 
         .lift-title {
@@ -111,13 +112,13 @@
         .lift-open-btn {
             display: inline-block;
             text-decoration: none;
-            color: #fff;
-            background: #000;
+            color: var(--button-fg);
+            background: var(--button-bg);
             font-family: 'Schoolbell', cursive;
             font-size: 20px;
             padding: 12px 28px;
             border-radius: 14px;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+            box-shadow: 0 4px 14px var(--shadow);
         }
 
         .lift-open-btn[hidden] {
@@ -151,7 +152,10 @@
         <div class="container">
             <div class="brand">
                 <a href="/" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;">
-                    <img src="/assets/images/app-icon.png" alt="Liftbook icon" class="brand-icon">
+                    <picture>
+                        <source srcset="/assets/images/app-icon-dark.png" media="(prefers-color-scheme: dark)">
+                        <img src="/assets/images/app-icon.png" alt="Liftbook icon" class="brand-icon">
+                    </picture>
                     <span class="brand-name">Liftbook</span>
                 </a>
             </div>
@@ -175,7 +179,7 @@
                 <a id="open-app" class="lift-open-btn" hidden>Open in Liftbook</a>
                 <p id="inapp-hint" class="lift-get-note" hidden>Viewing this inside another app?<br>Tap <strong id="inapp-menu">⋯</strong> and choose <strong>Open in browser</strong> to open it in Liftbook.</p>
                 <a href="https://apps.apple.com/app/apple-store/id6755925820?pt=128332891&amp;ct=sharelink&amp;mt=8" class="cta-button primary" aria-label="Download on the App Store">
-                    <span class="apple-logo" aria-hidden="true"></span>
+                    <span class="apple-logo" aria-hidden="true"></span>
                     <span class="cta-lines">
                         <small>Download on the</small>
                         <strong>App Store</strong>

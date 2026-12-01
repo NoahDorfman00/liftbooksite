@@ -1,316 +1,168 @@
-// Firebase Configuration
-// TODO: Replace these with your actual configuration values
-const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyDzF2iZACmgD9uwJRKipGbLgGqh0b9Bkx8",
-    authDomain: "liftbook-695fc.firebaseapp.com",
-    databaseURL: "https://liftbook-695fc-default-rtdb.firebaseio.com",
-    projectId: "liftbook-695fc",
-    storageBucket: "liftbook-695fc.firebasestorage.app",
-    messagingSenderId: "186341079070",
-    appId: "1:186341079070:web:0f0a565f038132a8f5d60f"
-};
-
-// Admin email - only this email can access the admin panel
-const ADMIN_EMAIL = "n.dorfman00@gmail.com"; // TODO: Replace with your email
-
-// Initialize Firebase
-let auth = null;
-let database = null;
-if (typeof firebase !== 'undefined') {
-    firebase.initializeApp(FIREBASE_CONFIG);
-    auth = firebase.auth();
-    database = firebase.database();
-}
+// /admin: one sign-in for both halves of the admin page — the link-clicks
+// dashboard (drawn by clicks.js) and the contact messages. Admin account
+// only: the database rules refuse everyone else, and a refused read signs
+// the visitor straight back out. Add ?demo to preview the dashboard with
+// made-up data, without signing in.
 
 (function () {
-    const loginSection = document.getElementById('login-section');
-    const adminSection = document.getElementById('admin-section');
-    const googleSigninBtn = document.getElementById('google-signin-btn');
-    const logoutBtn = document.getElementById('logout-btn');
-    const messagesContainer = document.getElementById('messages-container');
-    const refreshBtn = document.getElementById('refresh-btn');
-    const showAttendedCheckbox = document.getElementById('show-attended');
-    const filterTypeSelect = document.getElementById('filter-type');
-    const loginMessage = document.getElementById('login-message');
+    const FIREBASE_CONFIG = {
+        apiKey: "AIzaSyDzF2iZACmgD9uwJRKipGbLgGqh0b9Bkx8",
+        authDomain: "liftbook-695fc.firebaseapp.com",
+        databaseURL: "https://liftbook-695fc-default-rtdb.firebaseio.com",
+        projectId: "liftbook-695fc",
+        storageBucket: "liftbook-695fc.firebasestorage.app",
+        messagingSenderId: "186341079070",
+        appId: "1:186341079070:web:0f0a565f038132a8f5d60f"
+    };
+    const SUBJECTS = { bug: 'Bug Report', feature: 'Feature Request', question: 'Question', other: 'Other' };
 
-    console.log('Admin script initialized');
-    console.log('Google signin button found:', !!googleSigninBtn);
-    console.log('Firebase auth initialized:', !!auth);
+    const $ = (id) => document.getElementById(id);
+    const el = (tag, className, text) => {
+        const n = document.createElement(tag);
+        if (className) n.className = className;
+        if (text != null) n.textContent = text;
+        return n;
+    };
 
-    let messagesRef = null;
-    let messagesListener = null;
+    $('year').textContent = String(new Date().getFullYear());
 
-    // Check authentication state
-    if (auth) {
-        auth.onAuthStateChanged((user) => {
-            if (user) {
-                // Check if user's email matches admin email
-                const userEmail = user.email || (user.providerData && user.providerData[0] && user.providerData[0].email);
-                if (userEmail === ADMIN_EMAIL) {
-                    // User is authenticated and is the admin
-                    showAdminSection();
-                    loadMessages();
-                } else {
-                    // User is authenticated but not the admin
-                    auth.signOut();
-                    showLoginSection();
-                    if (messagesListener) {
-                        messagesRef.off('value', messagesListener);
-                        messagesListener = null;
-                    }
-                }
-            } else {
-                // User is not authenticated
-                showLoginSection();
-                if (messagesListener) {
-                    messagesRef.off('value', messagesListener);
-                    messagesListener = null;
-                }
-            }
-        });
-    } else {
-        console.warn('Firebase Auth not initialized. Please check your configuration.');
+    function showLogin(message) {
+        $('admin-section').style.display = 'none';
+        $('logout-btn').style.display = 'none';
+        $('login-section').style.display = 'block';
+        $('login-message').textContent = message || '';
+        $('login-message').className = 'form-message' + (message ? ' error' : '');
     }
 
-    function showLoginSection() {
-        loginSection.style.display = 'block';
-        adminSection.style.display = 'none';
-        logoutBtn.style.display = 'none';
+    function showAdmin() {
+        $('login-section').style.display = 'none';
+        $('admin-section').style.display = 'block';
     }
 
-    function showAdminSection() {
-        loginSection.style.display = 'none';
-        adminSection.style.display = 'block';
-        logoutBtn.style.display = 'block';
+    // ---- contact messages -------------------------------------------------
+
+    let messages = {};  // id -> message, as stored
+    let database = null;
+
+    function quiet(text) {
+        $('messages-container').replaceChildren(el('p', 'quiet', text));
     }
 
-    // Google Sign-In handler
-    if (googleSigninBtn) {
-        googleSigninBtn.addEventListener('click', async (e) => {
-            e.preventDefault();
-            e.stopPropagation();
+    // Everything from a message goes in as text: anyone can submit the
+    // contact form, so none of it is trusted as markup.
+    function renderMessages() {
+        const all = Object.keys(messages).map((id) => Object.assign({ id }, messages[id]));
+        const open = all.filter((m) => !m.attended).length;
+        $('messages-summary').textContent = all.length
+            ? open + ' unattended of ' + all.length + ', from the contact page.'
+            : 'Messages sent from the contact page.';
+        if (!all.length) return quiet('No messages yet.');
 
-            if (!auth) {
-                loginMessage.textContent = 'Firebase Auth not initialized. Please check your configuration.';
-                loginMessage.className = 'form-message error';
-                return;
-            }
+        const showAttended = $('show-attended').checked;
+        const type = $('filter-type').value;
+        const list = all
+            .filter((m) => showAttended || !m.attended)
+            .filter((m) => type === 'all' || m.subject === type)
+            .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        if (!list.length) return quiet('No messages to display.');
 
-            loginMessage.textContent = '';
-            loginMessage.className = 'form-message';
-            googleSigninBtn.disabled = true;
-            const originalHTML = googleSigninBtn.innerHTML;
-            googleSigninBtn.innerHTML = '<span>Signing in...</span>';
+        $('messages-container').replaceChildren(...list.map((m) => {
+            const card = el('div', 'message-card' + (m.attended ? ' attended' : ''));
 
-            try {
-                const provider = new firebase.auth.GoogleAuthProvider();
-                const userCredential = await auth.signInWithPopup(provider);
+            const who = el('div');
+            who.append(el('strong', null, m.name || ''), ' <' + (m.email || '') + '>',
+                el('span', 'message-subject', SUBJECTS[m.subject] || m.subject || ''));
+            if (m.attended) who.append(el('span', 'attended-badge', 'Attended'));
+            const header = el('div', 'message-header');
+            header.append(who, el('div', 'message-date', m.timestamp ? new Date(m.timestamp).toLocaleString() : ''));
 
-                // Verify it's the admin email
-                const userEmail = userCredential.user.email;
-                if (userEmail !== ADMIN_EMAIL) {
-                    await auth.signOut();
-                    throw new Error('Access denied. This email is not authorized.');
-                }
+            const body = el('div', 'message-body', m.message || '');
+            body.style.whiteSpace = 'pre-wrap';
 
-                // Success - onAuthStateChanged will handle showing admin section
-            } catch (error) {
-                console.error('Google Sign-In error:', error);
-                loginMessage.textContent = error.message || 'Google Sign-In failed. Please try again.';
-                loginMessage.className = 'form-message error';
-            } finally {
-                googleSigninBtn.disabled = false;
-                googleSigninBtn.innerHTML = originalHTML;
-            }
-        });
+            const toggle = el('button', m.attended ? 'unmark-attended-btn' : 'mark-attended-btn',
+                m.attended ? 'Mark as Unattended' : 'Mark as Attended');
+            toggle.addEventListener('click', () => {
+                database.ref('contactMessages/' + m.id + '/attended').set(!m.attended)
+                    .catch(() => alert('Error updating message. Please try again.'));
+            });
+            const remove = el('button', 'delete-message-btn', 'Delete');
+            remove.addEventListener('click', () => {
+                if (!confirm('Are you sure you want to delete this message? This action cannot be undone.')) return;
+                database.ref('contactMessages/' + m.id).remove()
+                    .catch(() => alert('Error deleting message. Please try again.'));
+            });
+            const actions = el('div', 'message-actions');
+            actions.append(toggle, remove);
+
+            card.append(header, body, actions);
+            return card;
+        }));
     }
 
-    // Logout handler
-    if (logoutBtn) {
-        logoutBtn.addEventListener('click', async () => {
-            try {
-                if (!auth) {
-                    throw new Error('Firebase Auth not initialized.');
-                }
-                await auth.signOut();
-                // onAuthStateChanged will handle showing login section
-            } catch (error) {
-                console.error('Logout error:', error);
-            }
-        });
+    $('show-attended').addEventListener('change', renderMessages);
+    $('filter-type').addEventListener('change', renderMessages);
+
+    // ---- demo -------------------------------------------------------------
+
+    if (new URLSearchParams(location.search).has('demo')) {
+        showAdmin();
+        window.LiftbookClicks.demo();
+        $('messages-summary').textContent = 'Not shown in the demo.';
+        quiet('Sign in to see contact messages.');
+        return;
     }
 
-    // Load messages from Firebase
-    function loadMessages() {
-        if (!database) {
-            messagesContainer.innerHTML = '<p class="error">Firebase Database not initialized. Please check your configuration.</p>';
-            return;
+    // ---- sign-in and live data --------------------------------------------
+
+    if (typeof firebase === 'undefined') return showLogin('Could not load Firebase.');
+    firebase.initializeApp(FIREBASE_CONFIG);
+    const auth = firebase.auth();
+    database = firebase.database();
+    const clicksRef = database.ref('clicks');
+    const messagesRef = database.ref('contactMessages');
+    let listening = false;
+
+    function stopListening() {
+        if (!listening) return;
+        clicksRef.off();
+        messagesRef.off();
+        listening = false;
+    }
+
+    // The database rules only let the admin account read
+    function refused() {
+        stopListening();
+        auth.signOut();
+        showLogin('That account does not have access.');
+    }
+
+    auth.onAuthStateChanged((user) => {
+        if (!user) {
+            stopListening();
+            // keep a "no access" message that the refusal just put up
+            return showLogin($('login-message').textContent);
         }
+        $('logout-btn').style.display = '';
+        listening = true;
+        clicksRef.on('value', (snap) => {
+            showAdmin();
+            window.LiftbookClicks.setData(snap.val(),
+                'Live · updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+        }, refused);
+        messagesRef.on('value', (snap) => {
+            messages = snap.val() || {};
+            renderMessages();
+        }, refused);
+    });
 
-        messagesContainer.innerHTML = '<p>Loading messages...</p>';
-
-        messagesRef = database.ref('contactMessages');
-
-        messagesListener = messagesRef.on('value', (snapshot) => {
-            const messages = snapshot.val();
-            const showAttended = showAttendedCheckbox.checked;
-            const filterType = filterTypeSelect ? filterTypeSelect.value : 'all';
-
-            if (!messages) {
-                messagesContainer.innerHTML = '<p>No messages yet.</p>';
-                return;
-            }
-
-            // Convert to array and sort by timestamp (newest first)
-            let messagesArray = Object.entries(messages)
-                .map(([id, data]) => ({
-                    id,
-                    ...data
-                }))
-                .filter(msg => showAttended || !msg.attended)
-                .filter(msg => filterType === 'all' || msg.subject === filterType)
-                .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-
-            if (messagesArray.length === 0) {
-                messagesContainer.innerHTML = '<p>No messages to display.</p>';
-                return;
-            }
-
-            // Render messages
-            messagesContainer.innerHTML = messagesArray.map(msg => {
-                const date = new Date(msg.timestamp);
-                const dateStr = date.toLocaleString();
-                const subjectLabels = {
-                    bug: 'Bug Report',
-                    feature: 'Feature Request',
-                    question: 'Question',
-                    other: 'Other'
-                };
-                const attendedClass = msg.attended ? 'attended' : '';
-                const attendedBadge = msg.attended ? '<span class="attended-badge">Attended</span>' : '';
-
-                return `
-                    <div class="message-card ${attendedClass}" data-id="${msg.id}">
-                        <div class="message-header">
-                            <div>
-                                <strong>${escapeHtml(msg.name)}</strong> &lt;${escapeHtml(msg.email)}&gt;
-                                <span class="message-subject">${subjectLabels[msg.subject] || msg.subject}</span>
-                                ${attendedBadge}
-                            </div>
-                            <div class="message-date">${dateStr}</div>
-                        </div>
-                        <div class="message-body">
-                            ${escapeHtml(msg.message).replace(/\n/g, '<br>')}
-                        </div>
-                        <div class="message-actions">
-                            ${msg.attended ? `
-                                <button class="unmark-attended-btn" data-id="${msg.id}">Mark as Unattended</button>
-                            ` : `
-                                <button class="mark-attended-btn" data-id="${msg.id}">Mark as Attended</button>
-                            `}
-                            <button class="delete-message-btn" data-id="${msg.id}">Delete</button>
-                        </div>
-                    </div>
-                `;
-            }).join('');
-
-            // Attach event listeners to mark as attended buttons
-            document.querySelectorAll('.mark-attended-btn').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    const messageId = e.target.getAttribute('data-id');
-                    try {
-                        if (!database) {
-                            throw new Error('Firebase Database not initialized.');
-                        }
-                        await database.ref(`contactMessages/${messageId}/attended`).set(true);
-                        // The listener will automatically update the UI
-                    } catch (error) {
-                        console.error('Error marking as attended:', error);
-                        alert('Error updating message. Please try again.');
-                    }
-                });
-            });
-
-            // Attach event listeners to unmark as attended buttons
-            document.querySelectorAll('.unmark-attended-btn').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    const messageId = e.target.getAttribute('data-id');
-                    try {
-                        if (!database) {
-                            throw new Error('Firebase Database not initialized.');
-                        }
-                        await database.ref(`contactMessages/${messageId}/attended`).set(false);
-                        // The listener will automatically update the UI
-                    } catch (error) {
-                        console.error('Error unmarking as attended:', error);
-                        alert('Error updating message. Please try again.');
-                    }
-                });
-            });
-
-            // Attach event listeners to delete buttons
-            document.querySelectorAll('.delete-message-btn').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    const messageId = e.target.getAttribute('data-id');
-                    if (!confirm('Are you sure you want to delete this message? This action cannot be undone.')) {
-                        return;
-                    }
-                    try {
-                        if (!database) {
-                            throw new Error('Firebase Database not initialized.');
-                        }
-                        await database.ref(`contactMessages/${messageId}`).remove();
-                        // The listener will automatically update the UI
-                    } catch (error) {
-                        console.error('Error deleting message:', error);
-                        alert('Error deleting message. Please try again.');
-                    }
-                });
-            });
-        }, (error) => {
-            console.error('Error loading messages:', error);
-            messagesContainer.innerHTML = '<p class="error">Error loading messages. Please refresh.</p>';
+    $('google-signin-btn').addEventListener('click', () => {
+        showLogin('');
+        auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch((e) => {
+            showLogin(e.message || 'Sign-in failed.');
         });
-    }
-
-    // Refresh button
-    if (refreshBtn) {
-        refreshBtn.addEventListener('click', () => {
-            if (messagesListener) {
-                messagesRef.off('value', messagesListener);
-            }
-            loadMessages();
-        });
-    }
-
-    // Filter checkbox
-    if (showAttendedCheckbox) {
-        showAttendedCheckbox.addEventListener('change', () => {
-            // Reload messages with new filter
-            if (messagesListener) {
-                messagesRef.off('value', messagesListener);
-            }
-            loadMessages();
-        });
-    }
-
-    // Filter by type select
-    if (filterTypeSelect) {
-        filterTypeSelect.addEventListener('change', () => {
-            // Reload messages with new filter
-            if (messagesListener) {
-                messagesRef.off('value', messagesListener);
-            }
-            loadMessages();
-        });
-    }
-
-    // Helper function to escape HTML
-    // Helper function to escape HTML
-    function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
+    });
+    $('logout-btn').addEventListener('click', () => {
+        $('login-message').textContent = '';
+        auth.signOut();
+    });
 })();
-

@@ -20,18 +20,23 @@
     <meta name="twitter:title" content="Liftbook">
     <meta name="twitter:description" content="A simple, quietly helpful lifting tracker.">
     <meta name="twitter:image" content="https://liftbookapp.com/assets/images/social.png?v=3">
-    <meta name="theme-color" content="#f9faf9">
+    <meta name="theme-color" content="#f9faf9" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
     <link rel="stylesheet" href="/styles.css">
 </head>
 
 <body>
-    <header class="site-header">
+    <header class="site-header has-nav-text">
         <div class="container">
             <div class="brand">
-                <img src="/assets/images/app-icon.png" alt="Liftbook icon" class="brand-icon">
+                <picture>
+                    <source srcset="/assets/images/app-icon-dark.png" media="(prefers-color-scheme: dark)">
+                    <img src="/assets/images/app-icon.png" alt="Liftbook icon" class="brand-icon">
+                </picture>
                 <span class="brand-name">Liftbook</span>
             </div>
             <nav>
+                <a href="/in-the-books" class="nav-text">2026 in the books</a>
                 <a href="https://apps.apple.com/us/app/liftbook-strength-log/id6755925820" class="cta-link">Get the app</a>
                 <a href="/shop" class="nav-icon" aria-label="Shop">
                     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -52,7 +57,10 @@
         <section class="hero section" id="home">
             <div class="container hero-grid">
                 <div class="hero-copy reveal">
-                    <img src="/assets/images/app-icon.png" alt="Liftbook app icon" class="hero-app-icon">
+                    <picture>
+                        <source srcset="/assets/images/app-icon-dark.png" media="(prefers-color-scheme: dark)">
+                        <img src="/assets/images/app-icon.png" alt="Liftbook app icon" class="hero-app-icon">
+                    </picture>
                     <h1>Lift tracking.<br>No clutter.</h1>
                     <p>As simple as a notebook. Remembers what matters. Never in your way.</p>
                     <div class="cta-row">

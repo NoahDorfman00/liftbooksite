@@ -1,6 +1,9 @@
 {
     "cleanUrls": true,
     "trailingSlash": false,
+    "redirects": [
+        { "source": "/clicks", "destination": "/admin", "permanent": false }
+    ],
     "rewrites": [
         { "source": "/get", "destination": "/api/get" },
         { "source": "/x", "destination": "/api/get?ct=x&card=x" },

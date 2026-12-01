@@ -1,18 +1,10 @@
-// /clicks: dashboard for the campaign link counts that api/get.js writes to
-// clicks/<UTC day>/<ct> in the Realtime Database. Admin sign-in only (the
-// database rules enforce it). Add ?demo to preview with made-up data.
+// The link-clicks half of /admin: the dashboard for the campaign link counts
+// that api/get.js writes to clicks/<UTC day>/<ct> in the Realtime Database.
+// admin.js signs in and hands the data over through window.LiftbookClicks;
+// this file only shapes and draws it. Colors for text, surfaces and grid
+// lines come from CSS, so the dashboard follows light and dark.
 
 (function () {
-    const FIREBASE_CONFIG = {
-        apiKey: "AIzaSyDzF2iZACmgD9uwJRKipGbLgGqh0b9Bkx8",
-        authDomain: "liftbook-695fc.firebaseapp.com",
-        databaseURL: "https://liftbook-695fc-default-rtdb.firebaseio.com",
-        projectId: "liftbook-695fc",
-        storageBucket: "liftbook-695fc.firebasestorage.app",
-        messagingSenderId: "186341079070",
-        appId: "1:186341079070:web:0f0a565f038132a8f5d60f"
-    };
-
     // Colour follows the campaign, never its rank: known tokens keep a fixed
     // slot, new ones take the next free slot in order of first appearance, and
     // anything past the eighth folds into "Other".
@@ -161,7 +153,7 @@
 
         for (let i = 0; i <= 4; i++) {
             const v = (max / 4) * i;
-            root.append(svg('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: i ? '#ececea' : '#cfcfcb', 'stroke-width': 1 }));
+            root.append(svg('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: i ? 'grid' : 'axis', 'stroke-width': 1 }));
             const t = svg('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' });
             t.textContent = String(v);
             root.append(t);
@@ -170,7 +162,7 @@
         const band = iw / list.length;
         const bw = Math.max(1, Math.min(28, band - 2));
         const every = Math.ceil(list.length / Math.max(2, Math.floor(iw / 70)));
-        const hover = svg('rect', { y: m.t, height: ih, width: band, fill: '#000', opacity: 0, 'pointer-events': 'none' });
+        const hover = svg('rect', { y: m.t, height: ih, width: band, fill: 'currentColor', opacity: 0, 'pointer-events': 'none' });
         root.append(hover);
 
         list.forEach((d, i) => {
@@ -205,7 +197,7 @@
             const hit = svg('rect', { x: m.l + band * i, y: m.t, width: band, height: ih, fill: 'transparent' });
             const show = () => {
                 hover.setAttribute('x', m.l + band * i);
-                hover.setAttribute('opacity', 0.05);
+                hover.setAttribute('opacity', 0.07);
                 tip.replaceChildren(el('div', { class: 'date' }, d.label));
                 series.map((s) => ({ s, v: s.of(d.counts) })).filter((g) => g.v > 0).reverse().forEach((g) => {
                     const row = el('div', { class: 'row' });
@@ -271,9 +263,7 @@
 
     // ---- wiring -----------------------------------------------------------
 
-    function showDash(statusText) {
-        $('login-section').style.display = 'none';
-        $('dash-section').style.display = 'block';
+    function show(statusText) {
         $('status').textContent = statusText;
         render();
     }
@@ -288,63 +278,30 @@
     let resizeTimer;
     window.addEventListener('resize', () => {
         clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => { if ($('dash-section').style.display !== 'none') render(); }, 120);
+        resizeTimer = setTimeout(() => { if ($('chart').clientWidth) render(); }, 120);
     });
 
-    if (new URLSearchParams(location.search).has('demo')) {
-        // Made-up data for previewing the layout without signing in.
-        let seed = 7;
-        const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-        const tokens = [['chartshare', 5], ['website', 2], ['ig', 3], ['tt', 6], ['x', 1.5], ['yt', 2.5], ['newsletter', 1]];
-        for (let i = 44; i >= 0; i--) {
-            const row = {};
-            tokens.forEach(([ct, w]) => {
-                const n = Math.floor(rnd() * w * (i < 3 ? 4 : 1.4));
-                if (n > 0 && !(ct === 'newsletter' && i > 12)) row[ct] = n;
-            });
-            if (Object.keys(row).length) data[iso(Date.now() - i * DAY)] = row;
+    window.LiftbookClicks = {
+        // live counts from the database
+        setData(next, statusText) {
+            data = next || {};
+            show(statusText);
+        },
+        // made-up data, for previewing the layout without signing in (/admin?demo)
+        demo() {
+            let seed = 7;
+            const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+            const tokens = [['chartshare', 5], ['website', 2], ['ig', 3], ['tt', 6], ['x', 1.5], ['yt', 2.5], ['newsletter', 1]];
+            data = {};
+            for (let i = 44; i >= 0; i--) {
+                const row = {};
+                tokens.forEach(([ct, w]) => {
+                    const n = Math.floor(rnd() * w * (i < 3 ? 4 : 1.4));
+                    if (n > 0 && !(ct === 'newsletter' && i > 12)) row[ct] = n;
+                });
+                if (Object.keys(row).length) data[iso(Date.now() - i * DAY)] = row;
+            }
+            show('Demo data');
         }
-        showDash('Demo data');
-        return;
-    }
-
-    if (typeof firebase === 'undefined') {
-        $('login-section').style.display = 'block';
-        $('login-message').textContent = 'Could not load Firebase.';
-        return;
-    }
-    firebase.initializeApp(FIREBASE_CONFIG);
-    const auth = firebase.auth();
-    const ref = firebase.database().ref('clicks');
-    let listening = false;
-
-    function signedOut(message) {
-        if (listening) { ref.off(); listening = false; }
-        $('dash-section').style.display = 'none';
-        $('logout-btn').style.display = 'none';
-        $('login-section').style.display = 'block';
-        $('login-message').textContent = message || '';
-    }
-
-    auth.onAuthStateChanged((user) => {
-        if (!user) return signedOut();
-        $('logout-btn').style.display = '';
-        listening = true;
-        ref.on('value', (snap) => {
-            data = snap.val() || {};
-            showDash('Live · updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
-        }, () => {
-            // The database rules only let the admin account read.
-            auth.signOut();
-            signedOut('That account does not have access.');
-        });
-    });
-
-    $('google-signin-btn').addEventListener('click', () => {
-        $('login-message').textContent = '';
-        auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch((e) => {
-            $('login-message').textContent = e.message || 'Sign-in failed.';
-        });
-    });
-    $('logout-btn').addEventListener('click', () => auth.signOut());
+    };
 })();
