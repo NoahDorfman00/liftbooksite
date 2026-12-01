@@ -16,8 +16,13 @@
     var NOW_YEAR = new Date().getFullYear();
     var MAX_BYTES = 25 * 1024 * 1024;
     var IN_APP_BROWSER = /Twitter|Instagram|FBAN|FBAV|Snapchat|LinkedInApp|musical_ly|BytedanceWebview|Line\//i;
-    var FONT = 'system-ui, -apple-system, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif';
-    var DARK = { paper: '#1c1c1e', surface: '#2c2c2e', text: '#f2f2f2', strong: '#d6d6d6', secondary: '#a0a0a5', line: '#3a3a3c', rule: '#252527', demo: '#ffcc66' };
+    // the app's handwriting, and its colors (liftbook: theme.ts; the cards
+    // use the same four the app's share cards do)
+    var HAND = 'Schoolbell, "Bradley Hand", "Segoe Print", cursive';
+    var THEME = {
+        light: { paper: '#fff', ink: '#333', secondary: '#666', rule: '#e0e0e0' },
+        dark: { paper: '#1c1c1e', ink: '#d6d6d6', secondary: '#a0a0a5', rule: '#3a3a3c' }
+    };
 
     function $(id) { return document.getElementById(id); }
     function setText(id, text) { $(id).textContent = text; }
@@ -44,16 +49,31 @@
     setText('year', String(NOW_YEAR));
     setText('intro-text', C.intro);
     if (C.stepsTitle) { setText('steps-title', C.stepsTitle); $('steps-title').hidden = false; }
+    // A step marked opensApp is a link into the app: liftbook:// is its own
+    // URL scheme (Info.plist) and its root opens the lift list, where "back
+    // up" is. Only on iPhone/iPad in a real browser — elsewhere there's no
+    // app to open, and social apps' built-in browsers block custom schemes —
+    // so everywhere else it stays plain text.
+    var ua = navigator.userAgent || '';
+    var isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    var canOpenApp = isIOS && !IN_APP_BROWSER.test(ua);
     C.steps.forEach(function (step) {
         var li = document.createElement('li');
-        li.textContent = step;
+        var text = typeof step === 'string' ? step : step.text;
+        if (typeof step !== 'string' && step.opensApp && canOpenApp) {
+            var link = document.createElement('a');
+            link.href = 'liftbook://';
+            link.textContent = text;
+            li.appendChild(link);
+        } else {
+            li.textContent = text;
+        }
         $('steps').appendChild(li);
     });
     setText('pick', C.pick);
     setText('drop-note', C.drop);
     setText('privacy', C.privacy);
     setText('demo-link', C.demoLink);
-    setText('open-app', C.openApp);
     setText('reading', C.reading);
     setText('error-again', C.tryAgain);
     setText('empty-again', C.tryAgain);
@@ -62,19 +82,10 @@
     setText('cap-post', C.sharePost);
     ['share-story', 'share-post'].forEach(function (id) { setText(id, C.shareButton); });
     ['save-story', 'save-post'].forEach(function (id) { setText(id, C.saveButton); });
-    setText('copy-title', C.copyTitle);
-    setText('copy-btn', C.copyButton);
-    setText('copy-link', C.copyLinkButton);
-    setText('copy-link-note', C.copyLinkNote);
+    $('copy-link').setAttribute('aria-label', C.copyLinkButton);
+    $('copy-link').title = C.copyLinkButton;
     setText('start-over', C.startOver);
     setText('get-note', C.getAppNote);
-
-    // liftbook:// is the app's own URL scheme (Info.plist); its root opens the
-    // lift list, where "back up" is. Only offered on iPhone/iPad in a real
-    // browser — social apps' built-in browsers block custom schemes.
-    var ua = navigator.userAgent || '';
-    var isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-    $('open-app').hidden = !(isIOS && !IN_APP_BROWSER.test(ua));
 
     // --- states --------------------------------------------------------------
     var PANELS = ['intro', 'reading', 'error', 'empty', 'recap'];
@@ -189,15 +200,24 @@
     function statRows(s) {
         var rows = [[C.statLifts, num(s.lifts), '', false]];
         if (s.sets) rows.push([C.statSets, num(s.sets), '', false]);
+        if (s.weeks) rows.push([C.statWeeks, num(s.weeks.count), fill(C.statWeeksDetail, { count: num(s.weeks.streak) }), false]);
+        if (s.day) rows.push([C.statDay, s.day.name, plural(s.day.lifts, 'lift'), false]);
+        if (s.volume) rows.push([C.statVolume, num(s.volume), '', false, C.statVolumeNote]);
+        if (s.prs) rows.push([C.statPrs, num(s.prs) + ' 🔥', '', false, C.statPrsNote]);
         if (s.movement) rows.push([C.statMovement, s.movement.name, fill(C.statMovementDetail, { count: plural(s.movement.lifts, 'lift') }), true]);
+        if (s.improved) rows.push([C.statImproved, s.improved.name, s.improved.from + ' → ' + s.improved.to, true, C.statImprovedNote]);
+        if (s.volumeMovement) rows.push([C.statVolumeMovement, s.volumeMovement.name, fill(C.statVolumeMovementDetail, { count: num(s.volumeMovement.volume) }), true]);
         if (s.month) rows.push([C.statMonth, s.month.name, fill(C.statMonthDetail, { count: plural(s.month.lifts, 'lift') }), false]);
         if (s.first) rows.push([C.statFirst, dayLabel(s.first.date, false), s.first.title || '', false]);
         if (s.heaviest) rows.push([C.statHeaviest, heaviestValue(s.heaviest), s.heaviest.movement || '', true, C.statHeaviestNote]);
-        // two small tiles side by side; a lone small one goes wide
-        var small = rows.filter(function (r) { return !r[3]; }).length;
-        if (small % 2 === 1) {
-            for (var i = rows.length - 1; i >= 0; i--) if (!rows[i][3]) { rows[i] = rows[i].slice(); rows[i][3] = true; break; }
-        }
+        // small ones sit two to a line; one left without a partner goes wide
+        var open = -1;
+        rows = rows.map(function (r) { return r.slice(); });
+        rows.forEach(function (r, i) {
+            if (r[3]) { if (open >= 0) rows[open][3] = true; open = -1; }
+            else open = open >= 0 ? -1 : i;
+        });
+        if (open >= 0) rows[open][3] = true;
         return rows;
     }
 
@@ -206,30 +226,30 @@
         var tiles = $('tiles');
         tiles.textContent = '';
         statRows(stats).forEach(function (r) {
-            var tile = document.createElement('div');
-            tile.className = 'itb-tile' + (r[3] ? ' wide' : '');
+            // a pane: label, value, then its detail and any fine print
+            var stat = document.createElement('div');
+            stat.className = 'itb-stat' + (r[3] ? ' wide' : '');
             var label = document.createElement('p');
-            label.className = 'itb-tile-label';
+            label.className = 'itb-stat-label';
             label.textContent = r[0];
             var value = document.createElement('p');
-            value.className = 'itb-tile-value';
+            value.className = 'itb-stat-value';
             value.textContent = r[1];
-            tile.appendChild(label);
-            tile.appendChild(value);
+            stat.appendChild(label);
+            stat.appendChild(value);
             if (r[2]) {
                 var detail = document.createElement('p');
-                detail.className = 'itb-tile-detail';
+                detail.className = 'itb-stat-detail';
                 detail.textContent = r[2];
-                tile.appendChild(detail);
+                stat.appendChild(detail);
             }
             if (r[4]) {
                 var note = document.createElement('p');
-                note.className = 'itb-muted';
-                note.style.margin = '6px 0 0';
+                note.className = 'itb-fine itb-stat-note';
                 note.textContent = r[4];
-                tile.appendChild(note);
+                stat.appendChild(note);
             }
-            tiles.appendChild(tile);
+            tiles.appendChild(stat);
         });
         setText('notes', opts.notes || '');
         $('notes').hidden = !opts.notes;
@@ -238,19 +258,19 @@
         setText('start-over', opts.shared ? C.makeYours : C.startOver);
         show('recap', { demo: opts.demo, shared: opts.shared, year: stats.year });
         if (!opts.shared) {
-            $('copy-text').value = shareText(stats, opts.demo);
             drawCards(stats, opts.demo);
         }
     }
 
+    // the caption that goes along with a shared card
     function shareText(s, demo) {
         var parts = [plural(s.lifts, 'lift')];
         if (s.sets) parts.push(plural(s.sets, 'set'));
-        if (s.movement) parts.push('most logged: ' + s.movement.name);
-        if (s.month) parts.push('busiest month: ' + s.month.name);
-        if (s.heaviest) parts.push('heaviest set: ' + heaviestValue(s.heaviest) + (s.heaviest.movement ? ' ' + s.heaviest.movement : ''));
+        if (s.movement) parts.push(fill(C.shareMovement, { name: s.movement.name }));
+        if (s.month) parts.push(fill(C.shareMonth, { name: s.month.name }));
+        if (s.heaviest) parts.push(fill(C.shareHeaviest, { set: heaviestValue(s.heaviest) + (s.heaviest.movement ? ' ' + s.heaviest.movement : '') }));
         var text = fill(C.shareText, { name: nameFor(s.year), year: s.year, list: parts.join(', ') });
-        return (demo ? '[demo] ' : '') + text + '\n' + 'liftbookapp.com' + CFG.route;
+        return (demo ? C.shareDemo : '') + text + '\n' + 'liftbookapp.com' + CFG.route;
     }
 
     function shareLink() {
@@ -258,21 +278,41 @@
     }
 
     // --- share cards (drawn here, on a canvas) ---------------------------------
+    // Drawn like the app's own share cards (liftbook: StoryCard.tsx,
+    // storyLayout.ts): ruled paper, the title top left in Schoolbell, the
+    // barbell and "liftbook" top right, hatched pencil bars, the domain
+    // bottom right. Colors are the app's theme, light or dark with the
+    // system, like the app's cards.
     var cards = {}; // story / post -> { blob, url }
-    var icon = new Image();
-    var iconReady = new Promise(function (resolve) {
-        icon.onload = resolve;
-        icon.onerror = resolve;
-        icon.src = '/assets/images/app-icon.png';
+    var CARD_W = 1080, CARD_LEFT = 90, BASE_PITCH = 72;
+    var CAP_HEIGHT = 0.752;       // Schoolbell cap height, per em
+    var LOGO_ASPECT = 805 / 384;  // barbell.png
+    var FRAMES = {
+        // the story keeps clear of Instagram's top and bottom overlays
+        story: { height: 1920, titleBaseline: 268, titleSize: 120, capTop: 176, logoHeight: 78, wordmarkSize: 44, dateSize: 46, firstRule: 366, rowsEnd: 1652, maxPitch: 100, summarySize: 54, urlSize: 40 },
+        post: { height: 1350, titleBaseline: 182, titleSize: 110, capTop: 98, logoHeight: 72, wordmarkSize: 40, dateSize: 44, firstRule: 274, rowsEnd: 1200, maxPitch: 96, summarySize: 50, urlSize: 38 }
+    };
+    var darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    function cardColors() {
+        return darkQuery && darkQuery.matches ? THEME.dark : THEME.light;
+    }
+
+    var barbell = new Image();
+    var barbellReady = new Promise(function (resolve) {
+        barbell.onload = resolve;
+        barbell.onerror = resolve;
+        barbell.src = '/assets/images/barbell.png';
     });
 
-    function fitFont(ctx, text, maxWidth, size, min, weight) {
-        while (size > min) {
-            ctx.font = weight + ' ' + size + 'px ' + FONT;
+    function hand(ctx, size) { ctx.font = size + 'px ' + HAND; }
+
+    // largest size from `size` down to `min` at which `text` fits `maxWidth`
+    function fitHand(ctx, text, maxWidth, size, min) {
+        for (; size > min; size -= 1) {
+            hand(ctx, size);
             if (ctx.measureText(text).width <= maxWidth) return size;
-            size -= 2;
         }
-        ctx.font = weight + ' ' + min + 'px ' + FONT;
+        hand(ctx, min);
         return min;
     }
 
@@ -282,133 +322,184 @@
         return text + '…';
     }
 
-    function roundRect(ctx, x, y, w, h, r) {
-        ctx.beginPath();
-        ctx.moveTo(x + r, y);
-        ctx.arcTo(x + w, y, x + w, y + h, r);
-        ctx.arcTo(x + w, y + h, x, y + h, r);
-        ctx.arcTo(x, y + h, x, y, r);
-        ctx.arcTo(x, y, x + w, y, r);
-        ctx.closePath();
+    // the barbell is a black shape on transparent; recolor it to the ink
+    function tinted(image, width, height, color) {
+        var c = document.createElement('canvas');
+        c.width = Math.ceil(width);
+        c.height = Math.ceil(height);
+        var x = c.getContext('2d');
+        x.drawImage(image, 0, 0, c.width, c.height);
+        x.globalCompositeOperation = 'source-in';
+        x.fillStyle = color;
+        x.fillRect(0, 0, c.width, c.height);
+        return c;
     }
 
+    // the app's pencil hatching (StoryCard.tsx): 45° strokes, tiled
+    function hatch(ctx, color) {
+        var c = document.createElement('canvas');
+        c.width = c.height = 12;
+        var x = c.getContext('2d');
+        x.strokeStyle = color;
+        x.lineWidth = 2.6;
+        x.lineCap = 'square';
+        x.beginPath();
+        x.moveTo(0, 12); x.lineTo(12, 0);
+        x.moveTo(-3, 3); x.lineTo(3, -3);
+        x.moveTo(9, 15); x.lineTo(15, 9);
+        x.stroke();
+        return ctx.createPattern(c, 'repeat');
+    }
+
+    // Deterministic wobble, so a bar looks hand-drawn but is the same every
+    // time (StoryCard.tsx jitter / pencilBarPath)
+    function jitter(seed) {
+        var x = Math.sin(seed * 12.9898) * 43758.5453;
+        return (x - Math.floor(x)) * 2 - 1;
+    }
+
+    function pencilBar(ctx, x, bottom, width, height, seed, color, fill) {
+        var stroke = 4, r = Math.min(10, width / 2, height / 2), top = bottom - height;
+        function w(k) { return jitter(seed * 13 + k) * Math.max(1, stroke * 0.45); }
+        var l = x + w(1), rt = x + width + w(2), yt = top + w(3), yb = bottom + w(4);
+        ctx.beginPath();
+        ctx.moveTo(l + r, yt);
+        ctx.quadraticCurveTo((l + rt) / 2, yt + w(5), rt - r, yt + w(6) * 0.5);
+        ctx.quadraticCurveTo(rt, yt, rt, yt + r);
+        ctx.quadraticCurveTo(rt + w(7), (yt + yb) / 2, rt, yb - r);
+        ctx.quadraticCurveTo(rt, yb, rt - r, yb);
+        ctx.quadraticCurveTo((l + rt) / 2, yb + w(8), l + r, yb);
+        ctx.quadraticCurveTo(l, yb, l, yb - r);
+        ctx.quadraticCurveTo(l + w(9), (yt + yb) / 2, l, yt + r);
+        ctx.quadraticCurveTo(l, yt, l + r, yt);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = stroke;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+    }
+
+    // one-line stats under the bars, the first that the numbers support
+    function cardLines(s) {
+        var out = [];
+        if (s.movement) out.push([C.statMovement, s.movement.name]);
+        if (s.improved) out.push([C.statImproved, s.improved.name + ' ' + s.improved.from + ' → ' + s.improved.to]);
+        if (s.heaviest) out.push([C.cardHeaviest, (s.heaviest.movement ? s.heaviest.movement + ' ' : '') + heaviestValue(s.heaviest)]);
+        if (s.weeks) out.push([C.statWeeks, fill(C.cardWeeks, { count: num(s.weeks.count), streak: num(s.weeks.streak) })]);
+        if (s.day) out.push([C.statDay, s.day.name]);
+        if (s.first) out.push([C.statFirst, dayLabel(s.first.date, false)]);
+        return out.slice(0, 3);
+    }
+
+    // The year in bars: the lift count written big, a pencil bar for each
+    // month, then a few one-line stats. Everything sits on a twelve-rule
+    // page under the header, so story and post are the same drawing at two
+    // rule pitches.
     function drawCard(kind, s, demo) {
-        var W = 1080, H = kind === 'story' ? 1920 : 1350;
+        var f = FRAMES[kind], col = cardColors();
+        var W = CARD_W, H = f.height, right = W - CARD_LEFT, inner = right - CARD_LEFT;
         var canvas = document.createElement('canvas');
         canvas.width = W;
         canvas.height = H;
         var ctx = canvas.getContext('2d');
-        var pad = 88, inner = W - pad * 2;
-
-        ctx.fillStyle = DARK.paper;
-        ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = DARK.rule;
-        for (var y = 64; y < H; y += 64) ctx.fillRect(0, y, W, 2);
         ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = col.paper;
+        ctx.fillRect(0, 0, W, H);
 
-        // brand: icon + "Liftbook" (Schoolbell only for the small wordmark)
-        var top = kind === 'story' ? 120 : 84;
-        if (icon.naturalWidth) {
-            ctx.save();
-            roundRect(ctx, pad, top, 76, 76, 17);
-            ctx.clip();
-            ctx.drawImage(icon, pad, top, 76, 76);
-            ctx.restore();
+        // brand lockup, top right: its top is level with the title's cap top
+        var logoW = f.logoHeight * LOGO_ASPECT, logoX = right - logoW;
+        if (barbell.naturalWidth) ctx.drawImage(tinted(barbell, logoW, f.logoHeight, col.ink), logoX, f.capTop, logoW, f.logoHeight);
+        ctx.fillStyle = col.ink;
+        ctx.textAlign = 'center';
+        hand(ctx, f.wordmarkSize);
+        ctx.fillText('liftbook', logoX + logoW / 2, f.capTop + f.logoHeight + f.wordmarkSize * 0.95);
+
+        // title, top left: one line if it fits beside the lockup, else the
+        // year on its own line above the rest
+        var name = nameFor(s.year), yearStr = String(s.year);
+        var titleW = logoX - 80 - CARD_LEFT;
+        var lines = [name];
+        var size = fitHand(ctx, name, titleW, f.titleSize, f.titleSize * 0.75);
+        var baseline = f.titleBaseline;
+        if (ctx.measureText(name).width > titleW) {
+            var rest = name.indexOf(yearStr) === 0 ? name.slice(yearStr.length).replace(/^\s+/, '') : '';
+            lines = rest ? [yearStr, rest] : [name];
+            var widest = lines.reduce(function (a, b) { hand(ctx, 100); return ctx.measureText(a).width > ctx.measureText(b).width ? a : b; });
+            size = fitHand(ctx, widest, titleW, f.titleSize, f.titleSize * 0.4);
+            baseline = f.capTop + CAP_HEIGHT * size + (lines.length - 1) * 1.05 * size;
         }
-        ctx.fillStyle = DARK.strong;
-        ctx.font = '50px Schoolbell, ' + FONT;
-        ctx.fillText('Liftbook', pad + 96, top + 56);
+        ctx.textAlign = 'left';
+        hand(ctx, size);
+        lines.forEach(function (line, i) {
+            ctx.fillText(clipText(ctx, line, titleW), CARD_LEFT, baseline - (lines.length - 1 - i) * 1.05 * size);
+        });
 
-        if (demo) {
-            ctx.font = '700 30px ' + FONT;
-            var tag = 'DEMO · made-up lifts';
-            var tw = ctx.measureText(tag).width + 40;
-            ctx.strokeStyle = DARK.demo;
-            ctx.lineWidth = 3;
-            roundRect(ctx, W - pad - tw, top + 10, tw, 56, 14);
-            ctx.stroke();
-            ctx.fillStyle = DARK.demo;
-            ctx.fillText(tag, W - pad - tw + 20, top + 49);
-        }
-
-        // headline: the name, e.g. "2026" big, then "in the books"
-        var name = nameFor(s.year);
-        var yearStr = String(s.year);
-        var y0 = top + (kind === 'story' ? 330 : 250);
-        ctx.fillStyle = DARK.text;
-        if (name.indexOf(yearStr) === 0 && name.length > yearStr.length) {
-            var big = kind === 'story' ? 250 : 190;
-            ctx.font = '800 ' + big + 'px ' + FONT;
-            ctx.fillText(yearStr, pad - 8, y0);
-            var rest = name.slice(yearStr.length).replace(/^\s+/, '');
-            var restSize = fitFont(ctx, rest, inner, kind === 'story' ? 112 : 86, 48, '800');
-            y0 += restSize + 14;
-            ctx.fillText(rest, pad, y0);
-        } else {
-            var size = fitFont(ctx, name, inner, kind === 'story' ? 120 : 92, 48, '800');
-            ctx.fillText(name, pad, y0);
-            y0 += size * 0.3;
+        var firstRule = f.firstRule + Math.max(0, baseline - f.titleBaseline);
+        var pitch = Math.min(f.maxPitch, (f.rowsEnd + 68 - firstRule) / 12);
+        var k = pitch / 100;
+        function rule(n) { return firstRule + n * pitch; }
+        function write(text, x, y, px, color, align) {
+            hand(ctx, px);
+            ctx.fillStyle = color;
+            ctx.textAlign = align || 'left';
+            ctx.fillText(text, x, y);
         }
 
-        // stats
-        var rows = statRows(s);
-        var footY = H - (kind === 'story' ? 120 : 84);
-        var areaTop = y0 + (kind === 'story' ? 110 : 70);
-        var areaBottom = footY - (kind === 'story' ? 90 : 60);
+        ctx.fillStyle = col.rule;
+        for (var y = firstRule; y < H; y += pitch) ctx.fillRect(0, Math.round(y) - 1, W, 2);
 
-        if (kind === 'story') {
-            var rowH = Math.min(205, (areaBottom - areaTop) / rows.length);
-            rows.forEach(function (r, i) {
-                var ry = areaTop + i * rowH;
-                ctx.fillStyle = DARK.line;
-                ctx.fillRect(pad, ry, inner, 2);
-                ctx.fillStyle = DARK.secondary;
-                ctx.font = '500 36px ' + FONT;
-                ctx.fillText(r[0], pad, ry + 54);
-                ctx.fillStyle = DARK.text;
-                fitFont(ctx, r[1], inner, 92, 48, '800');
-                ctx.fillText(clipText(ctx, r[1], inner), pad, ry + 148);
-                if (r[2]) {
-                    ctx.fillStyle = DARK.strong;
-                    ctx.font = '500 34px ' + FONT;
-                    var vw = ctx.measureText(r[2]).width;
-                    ctx.fillText(clipText(ctx, r[2], inner * 0.45), Math.max(pad + inner - Math.min(vw, inner * 0.45), pad + inner * 0.55), ry + 54);
-                }
-            });
-        } else {
-            // 4:5 post: a two-column grid
-            var cols = 2, gap = 24;
-            var cellW = (inner - gap) / cols;
-            var cells = rows.slice(0, 6);
-            var nRows = Math.ceil(cells.length / cols);
-            var cellH = Math.min(230, (areaBottom - areaTop - gap * (nRows - 1)) / nRows);
-            cells.forEach(function (r, i) {
-                var cx = pad + (i % cols) * (cellW + gap);
-                var cy = areaTop + Math.floor(i / cols) * (cellH + gap);
-                ctx.fillStyle = DARK.surface;
-                roundRect(ctx, cx, cy, cellW, cellH, 24);
-                ctx.fill();
-                ctx.strokeStyle = DARK.line;
-                ctx.lineWidth = 2;
-                ctx.stroke();
-                var tx = cx + 30, tmax = cellW - 60;
-                ctx.fillStyle = DARK.secondary;
-                ctx.font = '500 30px ' + FONT;
-                ctx.fillText(clipText(ctx, r[0], tmax), tx, cy + 52);
-                ctx.fillStyle = DARK.text;
-                fitFont(ctx, r[1], tmax, 74, 36, '800');
-                ctx.fillText(clipText(ctx, r[1], tmax), tx, cy + cellH * 0.62);
-                if (r[2]) {
-                    ctx.fillStyle = DARK.strong;
-                    ctx.font = '500 28px ' + FONT;
-                    ctx.fillText(clipText(ctx, r[2], tmax), tx, cy + cellH - 30);
-                }
-            });
+        // on the first rule, where the app writes the date
+        if (demo) write(C.cardDemo, CARD_LEFT, firstRule, f.dateSize, col.secondary);
+
+        // the count, written big
+        var count = num(s.lifts);
+        write(count, CARD_LEFT, rule(2), 190 * k, col.ink);
+        var countW = ctx.measureText(count).width;
+        write(s.lifts === 1 ? 'lift' : 'lifts', CARD_LEFT + countW + 24 * k, rule(2), 72 * k, col.ink);
+        // sets, and the year's volume under them, beside the count
+        var liftsW = ctx.measureText(s.lifts === 1 ? 'lift' : 'lifts').width;
+        var sideRoom = inner - countW - 24 * k - liftsW - 44 * k;
+        var side = [];
+        if (s.sets) side.push(plural(s.sets, 'set'));
+        if (s.volume) side.push(fill(C.cardVolume, { count: num(s.volume) }));
+        side.forEach(function (text, i) {
+            fitHand(ctx, text, sideRoom, 48 * k, 30 * k);
+            ctx.fillStyle = col.secondary;
+            ctx.textAlign = 'right';
+            ctx.fillText(text, right, rule(2 - (side.length - 1 - i)));
+        });
+
+        // a bar a month, standing on a rule; the busiest has its count over it
+        var months = s.months || [];
+        var most = Math.max.apply(null, months.concat([1]));
+        var barW = 50, gap = (inner - 12 * barW) / 11, base = rule(7), tall = 3.3 * pitch;
+        var pattern = hatch(ctx, col.ink);
+        for (var m = 0; m < 12; m++) {
+            var bx = CARD_LEFT + m * (barW + gap);
+            var n = months[m] || 0;
+            var bh = n ? Math.max(24 * k, tall * n / most) : 0;
+            if (n) pencilBar(ctx, bx, base, barW, bh, m + 1, col.ink, pattern);
+            write(Y.MONTHS[m].charAt(0), bx + barW / 2, base + 62 * k, 44 * k, col.secondary, 'center');
+            if (s.month && s.month.index === m) {
+                write(num(s.month.lifts), bx + barW / 2, base - bh - 20 * k, 44 * k, col.ink, 'center');
+            }
         }
 
-        ctx.fillStyle = DARK.secondary;
-        ctx.font = '500 36px ' + FONT;
-        ctx.fillText(C.cardFooter, pad, footY);
+        cardLines(s).forEach(function (line, i) {
+            write(line[0], CARD_LEFT, rule(9 + i), 42 * k, col.secondary);
+            var room = inner - ctx.measureText(line[0]).width - 44 * k;
+            fitHand(ctx, line[1], room, 54 * k, 38 * k);
+            ctx.fillStyle = col.ink;
+            ctx.textAlign = 'right';
+            ctx.fillText(clipText(ctx, line[1], room), right, rule(9 + i));
+        });
+
+        // footer, on the last rule: PRs (as the app marks them) and the domain
+        write(C.cardFooter, right, rule(12), f.urlSize, col.secondary, 'right');
+        if (s.prs) write(fill(C.cardPrs, { count: num(s.prs) }), CARD_LEFT, rule(12), f.summarySize, col.ink);
+        ctx.textAlign = 'left';
         return canvas;
     }
 
@@ -416,7 +507,7 @@
         $('img-story').alt = nameFor(s.year) + ' story card';
         $('img-post').alt = nameFor(s.year) + ' post card';
         var fontReady = document.fonts && document.fonts.load ? document.fonts.load('50px Schoolbell').catch(function () {}) : Promise.resolve();
-        Promise.all([fontReady, iconReady]).then(function () {
+        Promise.all([fontReady, barbellReady]).then(function () {
             ['story', 'post'].forEach(function (kind) {
                 drawCard(kind, s, demo).toBlob(function (blob) {
                     if (!blob) return;
@@ -425,6 +516,13 @@
                     $('img-' + kind).src = cards[kind].url;
                 }, 'image/png');
             });
+        });
+    }
+
+    // the cards follow light/dark, so redraw them when it flips
+    if (darkQuery && darkQuery.addEventListener) {
+        darkQuery.addEventListener('change', function () {
+            if (shown && !shown.shared) drawCards(shown.stats, shown.demo);
         });
     }
 
@@ -447,7 +545,7 @@
         if (!cards[kind]) return;
         var file = new File([cards[kind].blob], fileName(kind), { type: 'image/png' });
         if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
-            navigator.share({ files: [file], text: $('copy-text').value }).catch(function (e) {
+            navigator.share({ files: [file], text: shareText(shown.stats, shown.demo) }).catch(function (e) {
                 if (!e || e.name !== 'AbortError') save(kind);
             });
         } else {
@@ -455,10 +553,13 @@
         }
     }
 
-    function copy(text, button, label) {
+    // copies, then says so (and what the link carries) beside the icon for a moment
+    var copyTimer;
+    function copy(text) {
         function done() {
-            button.textContent = C.copied;
-            setTimeout(function () { button.textContent = label; }, 1600);
+            setText('copy-status', C.copied);
+            clearTimeout(copyTimer);
+            copyTimer = setTimeout(function () { setText('copy-status', ''); }, 6000);
         }
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
@@ -508,8 +609,7 @@
     $('share-post').addEventListener('click', function () { share('post'); });
     $('save-story').addEventListener('click', function () { save('story'); });
     $('save-post').addEventListener('click', function () { save('post'); });
-    $('copy-btn').addEventListener('click', function () { copy($('copy-text').value, this, C.copyButton); });
-    $('copy-link').addEventListener('click', function () { copy(shareLink(), this, C.copyLinkButton); });
+    $('copy-link').addEventListener('click', function () { copy(shareLink()); });
 
     function route() {
         var hash = location.hash.replace(/^#/, '');

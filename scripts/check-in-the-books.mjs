@@ -28,7 +28,7 @@ check('valid v1 backup parses and counts', () => {
     assert.equal(s.sets, 5); // the blank set isn't counted
     assert.equal(s.movement.lifts, 2);
     assert.equal(s.movement.name.toLowerCase(), 'bench press');
-    assert.deepEqual([s.month.name, s.month.lifts], ['january', 2]);
+    assert.deepEqual([s.month.name, s.month.lifts], ['January', 2]);
     assert.deepEqual(s.first, { date: '2026-01-03', title: 'push' });
     assert.deepEqual([s.heaviest.weight, s.heaviest.reps, s.heaviest.movement], ['185', 5, 'squat']);
 });
@@ -143,6 +143,82 @@ check('share link round-trips just the numbers', () => {
     assert.equal(Y.decodeShare('r1=!!!', 2026), null);
     assert.equal(Y.decodeShare('r1=' + Buffer.from('{"y":2026,"n":-1}').toString('base64url'), 2026), null);
     assert.equal(Y.decodeShare('r1=' + Buffer.from('{"y":2030,"n":3}').toString('base64url'), 2026), null);
+});
+
+check('months, weeks and favorite day', () => {
+    // mondays 2026-01-05, 01-12, 01-19; then a gap; then wed 2026-03-04 and mon 03-09
+    const { lifts } = Y.parseBackup(backup(['2026-01-05', '2026-01-12', '2026-01-19', '2026-03-04', '2026-03-09'].map((d, i) => lift('l' + i, d, []))));
+    const s = Y.computeStats(lifts, 2026);
+    assert.deepEqual(s.months, [3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(s.weeks, { count: 5, streak: 3 });
+    assert.deepEqual(s.day, { index: 1, name: 'Mondays', lifts: 4 });
+});
+
+check('weeks and favorite day hidden when there is too little', () => {
+    const s = Y.computeStats(Y.parseBackup(backup([lift('a', '2026-01-05', [])])).lifts, 2026);
+    assert.equal(s.weeks, null);
+    assert.equal(s.day, null);
+    assert.equal(s.improved, null);
+    assert.equal(s.prs, null);
+});
+
+check('most improved: best of the first 3 lifts to the best after, needs 5 lifts', () => {
+    const days = ['2026-01-01', '2026-01-08', '2026-01-15', '2026-01-22', '2026-01-29'];
+    const squat = ['100', '110', '105', '120', '130'], curl = ['20', '20', '20', '25', 'heavy'];
+    const { lifts } = Y.parseBackup(backup(days.map((d, i) => lift('l' + i, d, [mv('Squat', [squat[i], '5'], ['45', '5']), mv('curl', [curl[i], '10'])]))));
+    const s = Y.computeStats(lifts, 2026);
+    // squat 110 → 130 (+18%); curl has only 4 readable lifts, so its 20 → 25 doesn't count
+    assert.deepEqual(s.improved, { name: 'Squat', from: '110', to: '130', lifts: 5 });
+    const four = Y.computeStats(lifts.slice(0, 4), 2026);
+    assert.equal(four.improved, null);
+});
+
+check('most improved hidden when nothing went up', () => {
+    const { lifts } = Y.parseBackup(backup([1, 2, 3, 4, 5].map((i) => lift('l' + i, '2026-02-0' + i, [mv('bench', ['135', '5'])]))));
+    assert.equal(Y.computeStats(lifts, 2026).improved, null);
+});
+
+check('prs follow the app: beats every older lift, needs history, earlier years count', () => {
+    const { lifts } = Y.parseBackup(backup([
+        lift('a', '2025-12-01', [mv('Bench', ['200', '1'])]),
+        lift('b', '2026-01-01', [mv('bench', ['190', '5']), mv('row', ['100', '5'])]), // below 2025's best; row is new
+        lift('c', '2026-01-08', [mv('bench ', ['205', '1'], ['205', '1']), mv('row', ['105kg', '5'])]), // both PRs
+        lift('d', '2026-01-08', [mv('bench', ['210', '1'])]), // same day as c: only older days count, so a PR too
+        lift('e', '2026-01-15', [mv('bench', ['210', '1'])]), // ties, no PR
+    ]));
+    assert.equal(Y.computeStats(lifts, 2026).prs, 3);
+    assert.equal(Y.computeStats(lifts, 2025).prs, null);
+});
+
+check('share link carries the new numbers, and refuses bad ones', () => {
+    const s = Y.computeStats(Y.parseBackup(JSON.stringify(Y.demoBackup(2026))).lifts, 2026);
+    const back = Y.decodeShare(Y.encodeShare(s, true), 2026);
+    assert.deepEqual(back.weeks, s.weeks);
+    assert.deepEqual(back.day, s.day);
+    assert.deepEqual([back.improved.name, back.improved.from, back.improved.to], [s.improved.name, s.improved.from, s.improved.to]);
+    assert.equal(back.prs, s.prs);
+    const bad = (extra) => Y.decodeShare('r1=' + Buffer.from(JSON.stringify({ y: 2026, n: 3, ...extra })).toString('base64url'), 2026);
+    assert.equal(bad({ w: [3, 9] }), null);          // a run longer than the weeks
+    assert.equal(bad({ a: [7, 4] }), null);          // no such weekday
+    assert.equal(bad({ i: ['squat', '225', '185'] }), null); // not an improvement
+    assert.equal(bad({ i: ['squat', '<b>', '185'] }), null);
+    assert.equal(bad({ p: 0 }), null);
+});
+
+check('volume: weight × reps where both are plain numbers; the movement with the most', () => {
+    const { lifts } = Y.parseBackup(backup([
+        lift('a', '2026-01-01', [mv('Squat', ['100', '5'], ['102.5', '2'], ['bw', '10'], ['100', 'amrap']), mv('curl', ['20', '10'])]),
+        lift('b', '2026-01-02', [mv('squat', ['100', '5']), mv('', ['50', '2'])]),
+    ]));
+    const s = Y.computeStats(lifts, 2026);
+    assert.equal(s.volume, 1505); // 500 + 205 + 200 + 500 + 100
+    assert.deepEqual(s.volumeMovement, { name: 'Squat', volume: 1205 });
+    const back = Y.decodeShare(Y.encodeShare(s, false), 2026);
+    assert.equal(back.volume, 1505);
+    assert.deepEqual(back.volumeMovement, s.volumeMovement);
+    const none = Y.computeStats(Y.parseBackup(backup([lift('a', '2026-01-01', [mv('pull ups', ['bw', '8'])])])).lifts, 2026);
+    assert.equal(none.volume, null);
+    assert.equal(none.volumeMovement, null);
 });
 
 check('demo backup is marked and parses', () => {

@@ -17,8 +17,13 @@
     // "bw", "45+bw", "100kg", "1,000" are left out rather than guessed at.
     var CLEAN_WEIGHT = /^\d+(?:\.\d+)?$/;
     var CLEAN_REPS = /^\d+$/;
-    var MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
-        'august', 'september', 'october', 'november', 'december'];
+    var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+        'August', 'September', 'October', 'November', 'December'];
+    var DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+    // most improved: a movement needs this many lifts with a readable weight,
+    // and its starting point is the best of the first few
+    var IMPROVED_MIN_LIFTS = 5;
+    var IMPROVED_BASELINE_LIFTS = 3;
 
     function BackupError(reason) {
         this.name = 'BackupError';
@@ -92,6 +97,64 @@
     // --- the year's numbers --------------------------------------------------
     function trim(s) { return s.replace(/^\s+|\s+$/g, ''); }
     function isLoggedSet(set) { return trim(set.weight) !== '' || trim(set.reps) !== ''; }
+    function moveKey(name) { return trim(name).replace(/\s+/g, ' ').toLowerCase(); }
+    function cleanWeight(raw) {
+        var w = trim(raw);
+        if (!CLEAN_WEIGHT.test(w)) return null;
+        var value = Number(w);
+        return value > 0 && isFinite(value) ? { value: value, text: w } : null;
+    }
+    // the app's own reading of a weight (shareCard.ts parseWeight), used only
+    // where the page counts what the app marks: PRs
+    function appWeight(raw) {
+        var value = parseFloat(raw);
+        return isFinite(value) && value > 0 ? value : null;
+    }
+    // days since 1970-01-01 for a yyyy-mm-dd, or null when it isn't a real day
+    function dayNumber(day) {
+        var m = DATE_RE.exec(day);
+        var ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+        var d = new Date(ms);
+        if (d.getUTCMonth() !== Number(m[2]) - 1 || d.getUTCDate() !== Number(m[3])) return null;
+        return Math.round(ms / 86400000);
+    }
+
+    // PRs in `year`, by the app's rule (shareCard.ts isPr): a movement's top
+    // weight in a lift beats its top weight across every strictly older lift,
+    // any year. A movement with no history can't PR. Counted once per
+    // movement per lift.
+    function countPrs(lifts, year) {
+        var byDay = Object.create(null);
+        lifts.forEach(function (lift) {
+            if (!DATE_RE.test(lift.date)) return;
+            var day = lift.date.slice(0, 10);
+            (byDay[day] || (byDay[day] = [])).push(lift);
+        });
+        var best = Object.create(null); // movement -> top weight before today
+        var prefix = String(year) + '-';
+        var count = 0;
+        Object.keys(byDay).sort().forEach(function (day) {
+            var today = Object.create(null);
+            byDay[day].forEach(function (lift) {
+                var tops = Object.create(null);
+                lift.movements.forEach(function (mv) {
+                    var key = mv.name.trim().toLowerCase();
+                    mv.sets.forEach(function (set) {
+                        var w = appWeight(set.weight);
+                        if (w !== null && !(tops[key] >= w)) tops[key] = w;
+                    });
+                });
+                Object.keys(tops).forEach(function (key) {
+                    if (day.indexOf(prefix) === 0 && best[key] !== undefined && tops[key] > best[key]) count++;
+                    if (!(today[key] >= tops[key])) today[key] = tops[key];
+                });
+            });
+            Object.keys(today).forEach(function (key) {
+                if (!(best[key] >= today[key])) best[key] = today[key];
+            });
+        });
+        return count;
+    }
 
     // Every stat is null when the file can't support it; the page hides those.
     function computeStats(lifts, year) {
@@ -118,7 +181,14 @@
             movement: null,
             month: null,
             first: null,
-            heaviest: null
+            heaviest: null,
+            months: null,   // lifts in each month, january first
+            weeks: null,    // { count, streak }: weeks with a lift, longest run of them
+            day: null,      // { index, name, lifts }: the weekday lifted on most
+            improved: null, // { name, from, to, lifts }
+            volume: null,   // weight × reps, summed over sets where both are plain numbers
+            volumeMovement: null, // { name, volume }: the movement with the most of it
+            prs: null
         };
         if (!inYear.length) return result;
 
@@ -131,6 +201,7 @@
         var months = [];
         for (var i = 0; i < 12; i++) months.push({ lifts: 0, sets: 0 });
         var heaviest = null;
+        var volume = 0;
 
         inYear.forEach(function (entry) {
             var liftSets = 0;
@@ -141,18 +212,26 @@
                 var name = trim(mv.name).replace(/\s+/g, ' ');
                 if (name) {
                     var key = name.toLowerCase();
-                    var rec = moves[key] || (moves[key] = { names: Object.create(null), lifts: 0, sets: 0, order: moveOrder++ });
+                    var rec = moves[key] || (moves[key] = { names: Object.create(null), lifts: 0, sets: 0, order: moveOrder++, tops: [], volume: 0 });
                     rec.names[name] = (rec.names[name] || 0) + 1;
                     rec.sets += logged.length;
-                    if (!seenHere[key]) { seenHere[key] = true; rec.lifts++; }
+                    if (!seenHere[key]) { seenHere[key] = true; rec.lifts++; rec.tops.push(null); }
                 }
                 logged.forEach(function (set) {
-                    var w = trim(set.weight);
-                    if (!CLEAN_WEIGHT.test(w)) return;
-                    var weight = Number(w);
-                    if (!(weight > 0) || !isFinite(weight)) return;
+                    var clean = cleanWeight(set.weight);
+                    if (!clean) return;
+                    var weight = clean.value, w = clean.text;
+                    // this lift's top weight for the movement
+                    if (name) {
+                        var tops = moves[name.toLowerCase()].tops;
+                        if (!tops[tops.length - 1] || weight > tops[tops.length - 1].value) tops[tops.length - 1] = clean;
+                    }
                     var r = trim(set.reps);
                     var reps = CLEAN_REPS.test(r) ? Number(r) : null;
+                    if (reps) {
+                        volume += weight * reps;
+                        if (name) moves[name.toLowerCase()].volume += weight * reps;
+                    }
                     if (!heaviest || weight > heaviest.value ||
                         (weight === heaviest.value && (reps || 0) > (heaviest.reps || 0))) {
                         heaviest = { value: weight, weight: w, reps: reps, movement: name || null, day: entry.day };
@@ -173,14 +252,76 @@
             if (!best || rec.lifts > best.lifts || (rec.lifts === best.lifts &&
                 (rec.sets > best.sets || (rec.sets === best.sets && rec.order < best.order)))) best = rec;
         });
-        if (best) {
-            // the spelling used most often
+        // the spelling used most often
+        function displayName(rec) {
             var display = null;
-            Object.keys(best.names).forEach(function (n) {
-                if (display === null || best.names[n] > best.names[display]) display = n;
+            Object.keys(rec.names).forEach(function (n) {
+                if (display === null || rec.names[n] > rec.names[display]) display = n;
             });
-            result.movement = { name: display, lifts: best.lifts, sets: best.sets };
+            return display;
         }
+        if (best) result.movement = { name: displayName(best), lifts: best.lifts, sets: best.sets };
+
+        // most improved: among movements with enough lifts that have a
+        // readable weight, the biggest rise (in percent) from the best top
+        // weight of the first few lifts to the best one after them. Both
+        // numbers are as written; nothing is estimated.
+        var improved = null;
+        Object.keys(moves).forEach(function (key) {
+            var tops = moves[key].tops.filter(function (top) { return top !== null; });
+            if (tops.length < IMPROVED_MIN_LIFTS) return;
+            var from = null, to = null;
+            tops.forEach(function (top, i) {
+                if (i < IMPROVED_BASELINE_LIFTS) { if (!from || top.value > from.value) from = top; }
+                else if (!to || top.value > to.value) to = top;
+            });
+            var gain = (to.value - from.value) / from.value;
+            if (gain > 0 && (!improved || gain > improved.gain ||
+                (gain === improved.gain && moves[key].order < improved.rec.order))) {
+                improved = { gain: gain, rec: moves[key], from: from.text, to: to.text, lifts: tops.length };
+            }
+        });
+        if (improved) result.improved = { name: displayName(improved.rec), from: improved.from, to: improved.to, lifts: improved.lifts };
+
+        // volume, as the app counts it: no unit, because the app doesn't impose one
+        if (volume > 0) {
+            result.volume = Math.round(volume);
+            var heavy = null;
+            Object.keys(moves).forEach(function (key) {
+                if (moves[key].volume > 0 && (!heavy || moves[key].volume > heavy.volume ||
+                    (moves[key].volume === heavy.volume && moves[key].order < heavy.order))) heavy = moves[key];
+            });
+            if (heavy) result.volumeMovement = { name: displayName(heavy), volume: Math.round(heavy.volume) };
+        }
+
+        result.months = months.map(function (mo) { return mo.lifts; });
+
+        // weeks (monday to sunday) with a lift, and the longest run of them;
+        // the weekday lifted on most (ties go to the earlier day, monday first)
+        var weekSeen = Object.create(null);
+        var dayCounts = [0, 0, 0, 0, 0, 0, 0];
+        var seenDay = Object.create(null);
+        inYear.forEach(function (entry) {
+            var n = dayNumber(entry.day);
+            if (n === null) return;
+            weekSeen[Math.floor((n + 3) / 7)] = true;
+            if (!seenDay[entry.day]) { seenDay[entry.day] = true; dayCounts[(((n + 4) % 7) + 7) % 7]++; }
+        });
+        var weekList = Object.keys(weekSeen).map(Number).sort(function (a, b) { return a - b; });
+        var streak = 0, run = 0;
+        weekList.forEach(function (w, i) {
+            run = i > 0 && w === weekList[i - 1] + 1 ? run + 1 : 1;
+            if (run > streak) streak = run;
+        });
+        if (weekList.length >= 2) result.weeks = { count: weekList.length, streak: streak };
+        var topDay = -1;
+        [1, 2, 3, 4, 5, 6, 0].forEach(function (d) {
+            if (topDay < 0 || dayCounts[d] > dayCounts[topDay]) topDay = d;
+        });
+        if (dayCounts[topDay] >= 2) result.day = { index: topDay, name: DAYS[topDay], lifts: dayCounts[topDay] };
+
+        var prs = countPrs(lifts, year);
+        result.prs = prs > 0 ? prs : null;
 
         // busiest month needs a month with 2+ lifts; ties go to more sets, then earlier
         var top = -1;
@@ -240,11 +381,18 @@
         if (stats.heaviest) {
             p.h = [stats.heaviest.weight, stats.heaviest.reps === null ? 0 : stats.heaviest.reps, stats.heaviest.movement ? clip(stats.heaviest.movement) : ''];
         }
+        if (stats.weeks) p.w = [stats.weeks.count, stats.weeks.streak];
+        if (stats.day) p.a = [stats.day.index, stats.day.lifts];
+        if (stats.improved) p.i = [clip(stats.improved.name), stats.improved.from, stats.improved.to];
+        if (stats.prs) p.p = stats.prs;
+        if (stats.volume) p.v = stats.volume;
+        if (stats.volumeMovement) p.t = [clip(stats.volumeMovement.name), stats.volumeMovement.volume];
         if (demo) p.d = 1;
         return 'r1=' + toBase64Url(JSON.stringify(p));
     }
 
     function posInt(v) { return typeof v === 'number' && v >= 0 && v % 1 === 0 && v < 1e7; }
+    function bigInt(v) { return typeof v === 'number' && v >= 1 && v % 1 === 0 && v < 1e11; } // a year's volume
     function str(v) { return typeof v === 'string' && v.length <= MAX_TEXT; }
 
     // Back to a stats object (only the fields a share carries), or null
@@ -255,7 +403,8 @@
         try { p = JSON.parse(fromBase64Url(m[1])); } catch (e) { return null; }
         if (!isRecord(p) || !posInt(p.y) || p.y < 2020 || p.y > nowYear || !posInt(p.n) || p.n < 1) return null;
         var year = p.y;
-        var s = { year: year, lifts: p.n, sets: null, movement: null, month: null, first: null, heaviest: null, demo: p.d === 1, shared: true };
+        var s = { year: year, lifts: p.n, sets: null, movement: null, month: null, first: null, heaviest: null,
+            months: null, weeks: null, day: null, improved: null, prs: null, volume: null, volumeMovement: null, demo: p.d === 1, shared: true };
         if (p.s !== undefined) { if (!posInt(p.s) || p.s < 1) return null; s.sets = p.s; }
         if (p.m !== undefined) {
             if (!Array.isArray(p.m) || !str(p.m[0]) || !p.m[0] || !posInt(p.m[1]) || p.m[1] < 1) return null;
@@ -275,6 +424,26 @@
                 !posInt(p.h[1]) || !str(p.h[2])) return null;
             s.heaviest = { weight: p.h[0], reps: p.h[1] || null, movement: p.h[2] || null };
         }
+        if (p.w !== undefined) {
+            if (!Array.isArray(p.w) || !posInt(p.w[0]) || p.w[0] < 2 || p.w[0] > 54 || !posInt(p.w[1]) || p.w[1] < 1 || p.w[1] > p.w[0]) return null;
+            s.weeks = { count: p.w[0], streak: p.w[1] };
+        }
+        if (p.a !== undefined) {
+            if (!Array.isArray(p.a) || !posInt(p.a[0]) || p.a[0] > 6 || !posInt(p.a[1]) || p.a[1] < 2) return null;
+            s.day = { index: p.a[0], name: DAYS[p.a[0]], lifts: p.a[1] };
+        }
+        if (p.i !== undefined) {
+            if (!Array.isArray(p.i) || !str(p.i[0]) || !p.i[0] || [p.i[1], p.i[2]].some(function (w) {
+                return typeof w !== 'string' || !CLEAN_WEIGHT.test(w) || w.length > 12;
+            }) || !(Number(p.i[2]) > Number(p.i[1]))) return null;
+            s.improved = { name: p.i[0], from: p.i[1], to: p.i[2] };
+        }
+        if (p.p !== undefined) { if (!posInt(p.p) || p.p < 1) return null; s.prs = p.p; }
+        if (p.v !== undefined) { if (!bigInt(p.v)) return null; s.volume = p.v; }
+        if (p.t !== undefined) {
+            if (!Array.isArray(p.t) || !str(p.t[0]) || !p.t[0] || !bigInt(p.t[1]) || (s.volume !== null && p.t[1] > s.volume)) return null;
+            s.volumeMovement = { name: p.t[0], volume: p.t[1] };
+        }
         return s;
     }
 
@@ -286,10 +455,10 @@
         var seed = 7;
         function rand() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
         var days = [
-            { title: 'push', moves: [['bench press', 135, 5], ['overhead press', 85, 8], ['dips', 0, 10]] },
-            { title: 'pull', moves: [['deadlift', 225, 5], ['barbell row', 115, 8], ['pull ups', 0, 8]] },
-            { title: 'legs', moves: [['squat', 185, 5], ['romanian deadlift', 135, 8], ['lunges', 40, 10]] },
-            { title: 'upper', moves: [['bench press', 125, 8], ['incline press', 50, 10], ['lat pulldown', 100, 10]] }
+            { title: 'Push', moves: [['Bench Press', 135, 5], ['Overhead Press', 85, 8], ['Dips', 0, 10]] },
+            { title: 'Pull', moves: [['Deadlift', 225, 5], ['Barbell Row', 115, 8], ['Pull Ups', 0, 8]] },
+            { title: 'Legs', moves: [['Squat', 185, 5], ['Romanian Deadlift', 135, 8], ['Lunges', 40, 10]] },
+            { title: 'Upper', moves: [['Bench Press', 125, 8], ['Incline Press', 50, 10], ['Lat Pulldown', 100, 10]] }
         ];
         var perMonth = [9, 8, 13, 11, 10, 7, 6, 9, 12, 11, 10, 0];
         var lifts = [];
@@ -298,7 +467,7 @@
             for (var i = 0; i < count; i++) {
                 var day = Math.min(28, 1 + Math.floor((i * 28) / Math.max(count, 1)) + Math.floor(rand() * 2));
                 var plan = days[n % 4];
-                var progress = Math.floor(n / 4) * 2.5;
+                var progress = 1 + 0.2 * (n / 106); // every movement creeps up about a fifth over the year
                 lifts.push({
                     id: 'demo-' + n,
                     date: year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0'),
@@ -307,7 +476,7 @@
                         var sets = [];
                         var setCount = 3 + Math.floor(rand() * 2);
                         for (var k = 0; k < setCount; k++) {
-                            var w = mv[1] ? String(Math.round((mv[1] + progress) / 5) * 5) : 'bw';
+                            var w = mv[1] ? String(Math.round((mv[1] * progress) / 5) * 5) : 'bw';
                             sets.push({ weight: w, reps: String(mv[2]) });
                         }
                         return { name: mv[0], sets: sets };

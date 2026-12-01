@@ -8,42 +8,57 @@
          connect-src 'none' means this page can't send anything to any server
          even by mistake; form-action 'none' means no form can post it. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
-    <title>in the books – Liftbook</title>
+    <title>In the books – Liftbook</title>
     <meta name="description" content="Your year of lifting, from your own Liftbook backup. Read right in your browser — nothing is uploaded.">
     <link rel="preload" href="/assets/fonts/Schoolbell-Regular.ttf" as="font" type="font/ttf" crossorigin>
     <link rel="icon" type="image/x-icon" href="/assets/images/favicon.ico">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png">
     <link rel="apple-touch-icon" href="/assets/images/app-icon.png">
-    <meta property="og:title" content="in the books – Liftbook">
+    <meta property="og:title" content="In the books – Liftbook">
     <meta property="og:description" content="Your year of lifting, from your own Liftbook backup.">
     <meta property="og:image" content="https://liftbookapp.com/assets/images/social.png?v=2">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://liftbookapp.com/assets/images/social.png?v=3">
-    <meta name="theme-color" content="#f9faf9">
+    <meta name="theme-color" content="#f9faf9" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
+    <link rel="preload" href="/assets/images/barbell.png" as="image">
     <link rel="stylesheet" href="/styles.css">
     <style>
-        /* the recap itself uses the app's dark theme (theme.ts darkTheme) */
+        /* The recap is a page of the notebook: the app's colors (theme.ts,
+           light and dark, following the system like the app does), its
+           handwriting (Schoolbell), with each stat in its own pane. System
+           type is kept for fine print only. */
         :root {
-            --d-paper: #1c1c1e;
-            --d-surface: #2c2c2e;
-            --d-text: #f2f2f2;
-            --d-strong: #d6d6d6;
-            --d-secondary: #a0a0a5;
-            --d-line: #3a3a3c;
+            --paper: #fff;
+            --surface: #f5f5f5;
+            --ink: #333;
+            --secondary: #666;
+            --tertiary: #999;
+            --line: #e0e0e0;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --paper: #1c1c1e;
+                --surface: #2c2c2e;
+                --ink: #d6d6d6;
+                --secondary: #a0a0a5;
+                --tertiary: #7c7c82;
+                --line: #3a3a3c;
+            }
         }
 
         .itb-stage {
-            background: var(--d-paper);
-            color: var(--d-text);
+            background: var(--paper);
+            color: var(--ink);
             padding: 48px 0 72px;
             min-height: calc(100vh - 64px - 74px);
-            /* faint ruled lines, the notebook in dark mode */
-            background-image: repeating-linear-gradient(transparent, transparent 47px, #232325 47px, #232325 48px);
+            font-family: 'Schoolbell', cursive;
         }
 
         .itb-content {
-            max-width: 640px;
+            max-width: 560px;
             margin: 0 auto;
         }
 
@@ -52,69 +67,81 @@
         }
 
         .itb-banner {
-            border: 1px dashed var(--d-secondary);
-            color: var(--d-strong);
-            border-radius: 12px;
-            padding: 10px 14px;
-            font-size: 14px;
+            border: 1px dashed var(--secondary);
+            color: var(--secondary);
+            border-radius: 14px;
+            padding: 8px 14px;
+            font-size: 18px;
             text-align: center;
             margin: 0 0 24px;
         }
 
         .itb-banner.demo {
-            border-color: #ffcc66;
-            color: #ffcc66;
-            font-weight: 600;
+            border-color: var(--ink);
+            color: var(--ink);
         }
 
         .itb-title {
-            font-size: clamp(40px, 9vw, 64px);
-            line-height: 1;
-            font-weight: 800;
-            letter-spacing: -1.5px;
-            margin: 0 0 28px;
+            font-size: clamp(44px, 12vw, 68px);
+            line-height: 1.05;
+            font-weight: 400;
+            margin: 0 0 20px;
         }
 
-
         .itb-text {
-            color: var(--d-strong);
-            font-size: 17px;
-            line-height: 1.5;
+            font-size: 22px;
+            line-height: 1.35;
             margin: 0 0 16px;
         }
 
         .itb-muted {
-            color: var(--d-secondary);
-            font-size: 14px;
-            line-height: 1.5;
+            color: var(--secondary);
+            font-size: 18px;
+            line-height: 1.4;
+        }
+
+        /* fine print, in system type */
+        .itb-fine {
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+            color: var(--secondary);
+            font-size: 13px;
+            line-height: 18px;
+        }
+
+        #steps-title {
+            margin: 0;
         }
 
         .itb-steps {
-            margin: 0 0 24px;
-            padding-left: 22px;
-            color: var(--d-strong);
-            line-height: 1.8;
-            font-size: 16px;
+            margin: 0 0 28px;
+            padding-left: 28px;
+            font-size: 22px;
+            line-height: 1.6;
+        }
+
+        .itb-steps a {
+            color: inherit;
+            text-decoration: underline;
+            text-underline-offset: 3px;
         }
 
         .itb-drop {
             display: block;
-            border: 2px dashed var(--d-line);
-            border-radius: 16px;
-            background: var(--d-surface);
+            border: 2px dashed var(--line);
+            border-radius: 14px;
             padding: 28px 20px;
             text-align: center;
             cursor: pointer;
-            transition: border-color .15s, background .15s;
+            transition: border-color .15s;
         }
 
         .itb-drop.over,
         .itb-drop:hover {
-            border-color: var(--d-secondary);
+            border-color: var(--secondary);
         }
 
         .itb-drop:focus-within {
-            outline: 2px solid var(--d-text);
+            outline: 2px solid var(--ink);
             outline-offset: 2px;
         }
 
@@ -127,26 +154,26 @@
 
         .itb-btn {
             display: inline-block;
-            border: none;
+            border: 1px solid var(--ink);
             cursor: pointer;
             text-decoration: none;
-            font: 600 16px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-            color: var(--d-paper);
-            background: var(--d-text);
-            padding: 12px 22px;
+            font: 20px/1.2 'Schoolbell', cursive;
+            color: var(--paper);
+            background: var(--ink);
+            padding: 11px 26px;
             border-radius: 14px;
         }
 
         .itb-btn.ghost {
             background: transparent;
-            color: var(--d-text);
-            border: 1px solid var(--d-line);
+            color: var(--ink);
+            border-color: var(--line);
         }
 
         .itb-btn.small {
-            font-size: 14px;
-            padding: 8px 14px;
-            border-radius: 10px;
+            font-size: 18px;
+            padding: 7px 16px;
+            border-radius: 12px;
         }
 
         .itb-drop .itb-btn {
@@ -156,14 +183,14 @@
         .itb-drop-note {
             display: block;
             margin-top: 10px;
-            color: var(--d-secondary);
-            font-size: 14px;
+            color: var(--secondary);
+            font-size: 18px;
         }
 
         .itb-row {
             display: flex;
             flex-wrap: wrap;
-            gap: 10px;
+            gap: 10px 14px;
             align-items: center;
             margin: 18px 0 0;
         }
@@ -172,88 +199,96 @@
             background: none;
             border: none;
             padding: 0;
-            color: var(--d-strong);
+            color: var(--secondary);
             text-decoration: underline;
-            font: inherit;
-            font-size: 15px;
+            text-underline-offset: 3px;
+            font: 18px/1.2 'Schoolbell', cursive;
             cursor: pointer;
         }
 
+        /* "start over": set apart from the recap, centered, easy to hit */
+        .itb-again {
+            justify-content: center;
+            margin-top: 56px;
+        }
+
+        .itb-again .itb-link {
+            font-size: 22px;
+            padding: 8px 12px;
+        }
+
         .itb-privacy {
-            display: flex;
-            gap: 10px;
-            margin: 20px 0 0;
-            padding: 14px 16px;
-            border-radius: 12px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid var(--d-line);
-            color: var(--d-strong);
-            font-size: 14px;
-            line-height: 1.5;
+            margin: 16px 0 0;
         }
 
         .itb-panel h2 {
-            font-size: 26px;
-            font-weight: 700;
-            margin: 0 0 8px;
+            font-size: 32px;
+            line-height: 1.1;
+            font-weight: 400;
+            margin: 0 0 10px;
         }
 
-        .itb-tiles {
+        /* the stats: a pane each, two to a row; names get a full row */
+        .itb-stats {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 12px;
         }
 
-        .itb-tile {
-            background: var(--d-surface);
-            border: 1px solid var(--d-line);
-            border-radius: 16px;
-            padding: 18px 18px 16px;
+        .itb-stat {
             min-width: 0;
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            padding: 14px 16px 16px;
         }
 
-        .itb-tile.wide {
+        .itb-stat.wide {
             grid-column: 1 / -1;
         }
 
-        .itb-tile-label {
-            color: var(--d-secondary);
-            font-size: 14px;
-            margin: 0 0 6px;
+        .itb-stat p {
+            margin: 0;
         }
 
-        .itb-tile-value {
-            font-size: 40px;
-            font-weight: 800;
-            letter-spacing: -1px;
-            line-height: 1.05;
-            margin: 0;
+        .itb-stat-label {
+            color: var(--secondary);
+            font-size: 18px;
+            line-height: 1.2;
+        }
+
+        .itb-stat-value {
+            font-size: 34px;
+            line-height: 1.15;
+            margin-top: 4px;
             overflow-wrap: anywhere;
         }
 
-        .itb-tile.wide .itb-tile-value {
-            font-size: 32px;
+        .itb-stat-detail {
+            color: var(--secondary);
+            font-size: 18px;
+            line-height: 1.2;
+            margin-top: 2px;
         }
 
-        .itb-tile-detail {
-            color: var(--d-strong);
-            font-size: 15px;
-            margin: 6px 0 0;
+        .itb-stat .itb-stat-note {
+            margin-top: 8px;
         }
 
         .itb-notes {
-            margin: 14px 0 0;
+            margin: 12px 0 0;
         }
 
-        .itb-section-title {
-            font-size: 20px;
-            font-weight: 700;
-            margin: 40px 0 14px;
+        .itb-panel .itb-section-title {
+            font-size: 30px;
+            line-height: 1.1;
+            font-weight: 400;
+            margin: 44px 0 14px;
         }
 
         .itb-cards {
             display: grid;
-            grid-template-columns: 9fr 12fr;
+            grid-template-columns: 1350fr 1920fr;
             gap: 16px;
             align-items: start;
         }
@@ -266,13 +301,12 @@
             display: block;
             width: 100%;
             height: auto;
-            border-radius: 12px;
-            border: 1px solid var(--d-line);
+            border: 1px solid var(--line);
         }
 
         .itb-card figcaption {
-            color: var(--d-secondary);
-            font-size: 13px;
+            color: var(--secondary);
+            font-size: 16px;
             margin: 8px 0 0;
         }
 
@@ -280,31 +314,47 @@
             margin-top: 8px;
         }
 
-        .itb-copy {
-            width: 100%;
-            min-height: 92px;
-            resize: vertical;
-            background: var(--d-surface);
-            color: var(--d-text);
-            border: 1px solid var(--d-line);
-            border-radius: 12px;
-            padding: 12px 14px;
-            font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+        /* "share it", with the copy-link icon beside it */
+        .itb-section-head {
+            display: flex;
+            align-items: center;
+            gap: 6px 10px;
+            flex-wrap: wrap;
+            margin: 44px 0 14px;
+        }
+
+        .itb-panel .itb-section-head .itb-section-title {
+            margin: 0;
+        }
+
+        .itb-icon-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 40px;
+            height: 40px;
+            padding: 0;
+            border: none;
+            border-radius: 999px;
+            background: none;
+            color: var(--secondary);
+            cursor: pointer;
+        }
+
+        .itb-icon-btn:hover {
+            color: var(--ink);
+            background: var(--surface);
         }
 
         .itb-get {
-            margin-top: 44px;
+            margin-top: 28px;
             padding-top: 28px;
-            border-top: 1px solid var(--d-line);
+            border-top: 1px solid var(--line);
             display: flex;
             flex-direction: column;
-            align-items: flex-start;
+            align-items: center;
+            text-align: center;
             gap: 10px;
-        }
-
-        .itb-get .cta-button {
-            background: var(--d-text);
-            color: var(--d-paper);
         }
 
         @media (max-width: 560px) {
@@ -316,12 +366,21 @@
                 grid-template-columns: 1fr;
             }
 
-            .itb-tile-value {
-                font-size: 32px;
+            .itb-cards {
+                gap: 28px;
             }
 
-            .itb-tile.wide .itb-tile-value {
-                font-size: 26px;
+            .itb-card {
+                text-align: center;
+            }
+
+            .itb-card img {
+                max-width: 320px;
+                margin: 0 auto;
+            }
+
+            .itb-card .itb-row {
+                justify-content: center;
             }
         }
     </style>
@@ -332,7 +391,10 @@
         <div class="container">
             <div class="brand">
                 <a href="/" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;">
-                    <img src="/assets/images/app-icon.png" alt="Liftbook icon" class="brand-icon">
+                    <picture>
+                        <source srcset="/assets/images/app-icon-dark.png" media="(prefers-color-scheme: dark)">
+                        <img src="/assets/images/app-icon.png" alt="Liftbook icon" class="brand-icon">
+                    </picture>
                     <span class="brand-name">Liftbook</span>
                 </a>
             </div>
@@ -345,7 +407,7 @@
     <main class="itb-stage">
         <div class="container itb-content">
             <p class="itb-banner" id="banner" hidden></p>
-            <h1 class="itb-title" id="title">in the books</h1>
+            <h1 class="itb-title" id="title">In the books</h1>
 
             <noscript>
                 <p class="itb-text">This page needs JavaScript to read your backup. It still never uploads anything.</p>
@@ -364,9 +426,8 @@
                     <span class="itb-btn" id="pick"></span>
                     <span class="itb-drop-note" id="drop-note"></span>
                 </label>
-                <p class="itb-privacy" id="privacy"></p>
+                <p class="itb-privacy itb-fine" id="privacy"></p>
                 <div class="itb-row">
-                    <a class="itb-btn ghost small" id="open-app" href="liftbook://" hidden></a>
                     <button type="button" class="itb-link" id="demo-link"></button>
                 </div>
             </section>
@@ -392,12 +453,16 @@
 
             <!-- 3. the recap -->
             <section class="itb-panel" id="recap" hidden>
-                <div class="itb-tiles" id="tiles"></div>
-                <p class="itb-muted itb-notes" id="notes"></p>
+                <div class="itb-stats" id="tiles"></div>
+                <p class="itb-fine itb-notes" id="notes"></p>
                 <div class="itb-row" id="years"></div>
 
                 <div id="share-area">
-                    <h2 class="itb-section-title" id="share-title"></h2>
+                    <div class="itb-section-head">
+                        <h2 class="itb-section-title" id="share-title"></h2>
+                        <button type="button" class="itb-icon-btn" id="copy-link"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></button>
+                        <span class="itb-fine" id="copy-status" role="status"></span>
+                    </div>
                     <div class="itb-cards">
                         <div class="itb-card">
                             <figure>
@@ -420,30 +485,22 @@
                             </div>
                         </div>
                     </div>
-
-                    <h2 class="itb-section-title" id="copy-title"></h2>
-                    <textarea class="itb-copy" id="copy-text" readonly></textarea>
-                    <div class="itb-row">
-                        <button type="button" class="itb-btn small" id="copy-btn"></button>
-                        <button type="button" class="itb-btn ghost small" id="copy-link"></button>
-                    </div>
-                    <p class="itb-muted" id="copy-link-note"></p>
                 </div>
 
-                <div class="itb-row">
+                <div class="itb-row itb-again">
                     <button type="button" class="itb-link" id="start-over"></button>
                 </div>
             </section>
 
             <div class="itb-get" id="get" hidden>
                 <a href="/get?ct=in-the-books" class="cta-button primary" id="get-btn" aria-label="Download on the App Store">
-                    <span class="apple-logo" aria-hidden="true"></span>
+                    <span class="apple-logo" aria-hidden="true"></span>
                     <span class="cta-lines">
                         <small>Download on the</small>
                         <strong>App Store</strong>
                     </span>
                 </a>
-                <p class="itb-muted" id="get-note"></p>
+                <p class="itb-fine" id="get-note"></p>
             </div>
         </div>
     </main>

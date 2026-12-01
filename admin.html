@@ -5,20 +5,89 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Liftbook – Admin</title>
-    <meta name="description" content="Admin panel for Liftbook contact messages.">
+    <meta name="description" content="Liftbook admin: campaign link clicks and contact messages.">
+    <meta name="robots" content="noindex">
     <link rel="preload" href="/assets/fonts/Schoolbell-Regular.ttf" as="font" type="font/ttf" crossorigin>
     <link rel="icon" type="image/x-icon" href="/assets/images/favicon.ico">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png">
     <link rel="apple-touch-icon" href="/assets/images/app-icon.png">
-    <meta name="theme-color" content="#f9faf9">
+    <meta name="theme-color" content="#f9faf9" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
     <link rel="stylesheet" href="/styles.css">
+    <style>
+        /* One admin page: link clicks, then contact messages. Surfaces, text
+           and grid lines all come from the site's variables, so it follows
+           light and dark; only the campaign colors are fixed. */
+        .admin {
+            --surface: var(--panel);
+            --text-secondary: var(--muted);
+            --text-muted: color-mix(in oklab, var(--muted) 75%, var(--bg));
+            --grid: var(--border);
+            --axis: color-mix(in oklab, var(--muted) 45%, var(--bg));
+        }
+
+        .admin h1 { font-family: 'Schoolbell', cursive; font-size: 40px; font-weight: 400; margin: 0 0 20px; }
+        .admin .block { margin-bottom: 48px; }
+        .admin .block > h2 { font-size: 20px; margin: 0 0 4px; }
+        .admin .sub { color: var(--text-secondary); margin: 0 0 16px; font-size: 14px; }
+        .admin .login { max-width: 420px; }
+
+        .clicks .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+        .clicks .range { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+        .clicks .range button { border: 0; background: none; padding: 8px 14px; font: inherit; font-size: 14px; color: var(--text-secondary); cursor: pointer; }
+        .clicks .range button + button { border-left: 1px solid var(--border); }
+        .clicks .range button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+        .clicks .status { margin-left: auto; font-size: 13px; color: var(--text-muted); }
+
+        .clicks .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+        .clicks .tile, .clicks .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+        .clicks .tile { padding: 14px 16px; }
+        .clicks .tile .label { font-size: 13px; color: var(--text-secondary); }
+        .clicks .tile .value { font-size: 30px; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+        .clicks .panel { padding: 16px; margin-bottom: 16px; }
+        .clicks .panel h3 { font-size: 15px; margin: 0 0 10px; }
+        .clicks .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 8px; font-size: 13px; color: var(--text-secondary); }
+        .clicks .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+        .clicks .chart { position: relative; }
+        .clicks .chart svg { display: block; width: 100%; height: 260px; color: var(--fg); }
+        .clicks .chart text { font-size: 11px; fill: var(--text-muted); font-variant-numeric: tabular-nums; }
+        .clicks .chart line.grid { stroke: var(--grid); }
+        .clicks .chart line.axis { stroke: var(--axis); }
+        .clicks .empty { position: absolute; inset: 0 0 24px 0; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 14px; pointer-events: none; }
+        .clicks .tip { position: absolute; top: 0; z-index: 5; min-width: 150px; padding: 8px 10px; background: var(--fg); color: var(--bg); border-radius: 8px; font-size: 12px; pointer-events: none; box-shadow: 0 4px 14px var(--shadow); }
+        .clicks .tip .date { font-weight: 600; margin-bottom: 4px; }
+        .clicks .tip .row { display: flex; justify-content: space-between; gap: 16px; font-variant-numeric: tabular-nums; }
+        .clicks .tip .total { border-top: 1px solid color-mix(in oklab, currentColor 25%, transparent); margin-top: 4px; padding-top: 4px; }
+
+        .clicks .table-wrap { overflow-x: auto; }
+        .clicks table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .clicks th, .clicks td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .clicks th { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+        .clicks th:first-child, .clicks td:first-child { text-align: left; }
+        .clicks tr:last-child td { border-bottom: 0; }
+        .clicks .note { font-size: 12px; color: var(--text-muted); margin: 0; }
+
+        .messages .admin-controls { margin-bottom: 16px; }
+        .messages .quiet { color: var(--text-muted); font-size: 14px; }
+
+        @media (max-width: 560px) {
+            .clicks .tile .value { font-size: 24px; }
+            .clicks .tile { padding: 12px; }
+            .clicks .status { width: 100%; margin-left: 0; }
+        }
+    </style>
 </head>
 
 <body>
     <header class="site-header">
         <div class="container">
             <a href="/" class="brand" style="text-decoration: none; color: inherit;">
-                <img src="/assets/images/app-icon.png" alt="Liftbook icon" class="brand-icon">
+                <picture>
+                    <source srcset="/assets/images/app-icon-dark.png" media="(prefers-color-scheme: dark)">
+                    <img src="/assets/images/app-icon.png" alt="Liftbook icon" class="brand-icon">
+                </picture>
                 <span class="brand-name">Liftbook</span>
             </a>
             <nav>
@@ -27,49 +96,88 @@
         </div>
     </header>
 
-    <main class="legal-main">
-        <section class="section">
-            <div class="container legal-content">
-                <div id="login-section">
-                    <h1>Admin Login</h1>
-                    <p>Please sign in to access the admin panel.</p>
-                    
-                    <!-- Google Sign-In Button -->
-                    <div style="margin-bottom: 24px;">
-                        <button id="google-signin-btn" class="cta-button primary" style="width: 100%; justify-content: center;">
-                            <svg width="18" height="18" viewBox="0 0 18 18" style="margin-right: 8px;">
-                                <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"/>
-                                <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.96-2.184l-2.908-2.258c-.806.54-1.837.86-3.052.86-2.347 0-4.33-1.585-5.04-3.715H.957v2.332C2.438 15.983 5.482 18 9 18z"/>
-                                <path fill="#FBBC05" d="M3.96 10.703c-.18-.54-.282-1.117-.282-1.703s.102-1.163.282-1.703V4.965H.957C.348 6.175 0 7.55 0 9s.348 2.825.957 4.035l3.003-2.332z"/>
-                                <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.965L3.96 7.297C4.67 5.167 6.653 3.58 9 3.58z"/>
-                            </svg>
-                            Sign in with Google
-                        </button>
-                    </div>
+    <main>
+        <section class="section" style="padding: 32px 0 56px;">
+            <div class="container admin">
+                <div id="login-section" class="login" style="display: none;">
+                    <h1>Admin</h1>
+                    <p>Sign in with the admin account to see link clicks and contact messages.</p>
+                    <button id="google-signin-btn" class="cta-button primary" style="width: 100%; justify-content: center;">
+                        <svg width="18" height="18" viewBox="0 0 18 18" style="margin-right: 8px;" aria-hidden="true">
+                            <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"/>
+                            <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.96-2.184l-2.908-2.258c-.806.54-1.837.86-3.052.86-2.347 0-4.33-1.585-5.04-3.715H.957v2.332C2.438 15.983 5.482 18 9 18z"/>
+                            <path fill="#FBBC05" d="M3.96 10.703c-.18-.54-.282-1.117-.282-1.703s.102-1.163.282-1.703V4.965H.957C.348 6.175 0 7.55 0 9s.348 2.825.957 4.035l3.003-2.332z"/>
+                            <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.965L3.96 7.297C4.67 5.167 6.653 3.58 9 3.58z"/>
+                        </svg>
+                        Sign in with Google
+                    </button>
                     <div id="login-message" class="form-message"></div>
                 </div>
 
                 <div id="admin-section" style="display: none;">
-                    <h1>Contact Messages</h1>
-                    <div class="admin-controls">
-                        <button id="refresh-btn" class="cta-button primary">Refresh</button>
-                        <label class="filter-label">
-                            <input type="checkbox" id="show-attended" checked>
-                            Show attended messages
-                        </label>
-                        <div class="filter-type-group">
-                            <label class="filter-label">Filter by type:</label>
-                            <select id="filter-type" class="filter-select">
-                                <option value="all">All Types</option>
-                                <option value="bug">Bug Reports</option>
-                                <option value="feature">Feature Requests</option>
-                                <option value="question">Questions</option>
-                                <option value="other">Other</option>
-                            </select>
+                    <h1>Admin</h1>
+
+                    <div class="block clicks">
+                        <h2>Link clicks</h2>
+                        <p class="sub">Clicks on liftbookapp.com campaign links, by campaign token.</p>
+
+                        <div class="toolbar">
+                            <div class="range" role="group" aria-label="Date range">
+                                <button type="button" data-range="7">7 days</button>
+                                <button type="button" data-range="30">30 days</button>
+                                <button type="button" data-range="90">90 days</button>
+                                <button type="button" data-range="all">All</button>
+                            </div>
+                            <span class="status" id="status"></span>
                         </div>
+
+                        <div class="tiles">
+                            <div class="tile"><div class="label">Today</div><div class="value" id="tile-today">–</div></div>
+                            <div class="tile"><div class="label">Last 7 days</div><div class="value" id="tile-week">–</div></div>
+                            <div class="tile"><div class="label" id="tile-range-label">In range</div><div class="value" id="tile-range">–</div></div>
+                        </div>
+
+                        <div class="panel">
+                            <h3 id="chart-title">Clicks per day</h3>
+                            <div class="legend" id="legend"></div>
+                            <div class="chart" id="chart"></div>
+                        </div>
+
+                        <div class="panel">
+                            <h3>By campaign</h3>
+                            <div class="table-wrap">
+                                <table>
+                                    <thead>
+                                        <tr><th>Campaign</th><th>Today</th><th>7 days</th><th id="th-range">In range</th><th>Last click</th></tr>
+                                    </thead>
+                                    <tbody id="rows"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <p class="note">Days are UTC, matching App Store Connect. Link previewers are not counted. Story share links go straight to the App Store, so they never appear here.</p>
                     </div>
-                    <div id="messages-container">
-                        <p>Loading messages...</p>
+
+                    <div class="block messages">
+                        <h2>Contact messages</h2>
+                        <p class="sub" id="messages-summary">Messages sent from the contact page.</p>
+                        <div class="admin-controls">
+                            <label class="filter-label">
+                                <input type="checkbox" id="show-attended" checked>
+                                Show attended messages
+                            </label>
+                            <div class="filter-type-group">
+                                <label class="filter-label" for="filter-type">Filter by type:</label>
+                                <select id="filter-type" class="filter-select">
+                                    <option value="all">All Types</option>
+                                    <option value="bug">Bug Reports</option>
+                                    <option value="feature">Feature Requests</option>
+                                    <option value="question">Questions</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="messages-container"></div>
                     </div>
                 </div>
             </div>
@@ -87,14 +195,11 @@
         </div>
     </footer>
 
-    <!-- Firebase SDK -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-    
-    <script src="/script.js"></script>
+    <script src="/clicks.js"></script>
     <script src="/admin.js"></script>
 </body>
 
 </html>
-
