@@ -19,7 +19,7 @@ const BOT = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|disc
 // The exception is /x: X shows a full-width image card (the App Store header
 // art), so the link stands out as a reply.
 const IMAGE = 'https://liftbookapp.com/assets/images/social-x.png?v=1';
-const IMAGE_ALT = 'Liftbook — As simple as a notebook. A workout log and a bench press chart drawn on notebook paper.';
+const IMAGE_ALT = 'Liftbook: as simple as a notebook. A workout log and a bench press chart drawn on notebook paper.';
 const largeCard = `
     <meta property="og:image" content="${IMAGE}">
     <meta property="og:image:width" content="1200">
