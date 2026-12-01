@@ -351,7 +351,9 @@
         return { pick: years.length ? years[0] : nowYear, years: years };
     }
 
-    // --- share link: only the computed numbers, in the URL fragment -----------
+    // --- share link: only the computed stats, in the URL fragment --------------
+    // That is the numbers plus the names they mention: movement names and the
+    // first lift's title, each capped at MAX_TEXT. Never the lifts themselves.
     var MAX_TEXT = 60;
     function clip(s) { s = String(s); return s.length > MAX_TEXT ? s.slice(0, MAX_TEXT - 1) + '…' : s; }
 
