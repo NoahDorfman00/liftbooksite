@@ -34,7 +34,7 @@ window.YEAR_REVIEW = {
         demoLink: 'see a demo with made-up lifts',
         reading: 'reading…',
 
-        demoBanner: "demo. made-up lifts, not anyone's real history",
+        demoBanner: 'demo. made-up lifts, not anyone’s real history',
         sharedBanner: 'a recap someone shared. these numbers came from their own backup',
         makeYours: 'make your own',
 
