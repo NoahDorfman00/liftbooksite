@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- Privacy: the backup is read here, in the browser, and goes nowhere.
+         connect-src 'none' means this page can't send anything to any server
+         even by mistake; form-action 'none' means no form can post it. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+    <title>in the books – Liftbook</title>
+    <meta name="description" content="Your year of lifting, from your own Liftbook backup. Read right in your browser — nothing is uploaded.">
+    <link rel="preload" href="/assets/fonts/Schoolbell-Regular.ttf" as="font" type="font/ttf" crossorigin>
+    <link rel="icon" type="image/x-icon" href="/assets/images/favicon.ico">
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32.png">
+    <link rel="apple-touch-icon" href="/assets/images/app-icon.png">
+    <meta property="og:title" content="in the books – Liftbook">
+    <meta property="og:description" content="Your year of lifting, from your own Liftbook backup.">
+    <meta property="og:image" content="https://liftbookapp.com/assets/images/social.png?v=2">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="https://liftbookapp.com/assets/images/social.png?v=3">
+    <meta name="theme-color" content="#f9faf9">
+    <link rel="stylesheet" href="/styles.css">
+    <style>
+        /* the recap itself uses the app's dark theme (theme.ts darkTheme) */
+        :root {
+            --d-paper: #1c1c1e;
+            --d-surface: #2c2c2e;
+            --d-text: #f2f2f2;
+            --d-strong: #d6d6d6;
+            --d-secondary: #a0a0a5;
+            --d-line: #3a3a3c;
+        }
+
+        .itb-stage {
+            background: var(--d-paper);
+            color: var(--d-text);
+            padding: 48px 0 72px;
+            min-height: calc(100vh - 64px - 74px);
+            /* faint ruled lines, the notebook in dark mode */
+            background-image: repeating-linear-gradient(transparent, transparent 47px, #232325 47px, #232325 48px);
+        }
+
+        .itb-content {
+            max-width: 640px;
+            margin: 0 auto;
+        }
+
+        .itb-content [hidden] {
+            display: none !important;
+        }
+
+        .itb-banner {
+            border: 1px dashed var(--d-secondary);
+            color: var(--d-strong);
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-size: 14px;
+            text-align: center;
+            margin: 0 0 24px;
+        }
+
+        .itb-banner.demo {
+            border-color: #ffcc66;
+            color: #ffcc66;
+            font-weight: 600;
+        }
+
+        .itb-title {
+            font-size: clamp(40px, 9vw, 64px);
+            line-height: 1;
+            font-weight: 800;
+            letter-spacing: -1.5px;
+            margin: 0 0 28px;
+        }
+
+        .itb-kicker {
+            color: var(--d-secondary);
+            font-size: 17px;
+            margin: -18px 0 32px;
+        }
+
+        .itb-text {
+            color: var(--d-strong);
+            font-size: 17px;
+            line-height: 1.5;
+            margin: 0 0 16px;
+        }
+
+        .itb-muted {
+            color: var(--d-secondary);
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .itb-steps {
+            margin: 0 0 24px;
+            padding-left: 22px;
+            color: var(--d-strong);
+            line-height: 1.8;
+            font-size: 16px;
+        }
+
+        .itb-drop {
+            display: block;
+            border: 2px dashed var(--d-line);
+            border-radius: 16px;
+            background: var(--d-surface);
+            padding: 28px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color .15s, background .15s;
+        }
+
+        .itb-drop.over,
+        .itb-drop:hover {
+            border-color: var(--d-secondary);
+        }
+
+        .itb-drop:focus-within {
+            outline: 2px solid var(--d-text);
+            outline-offset: 2px;
+        }
+
+        .itb-drop input {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+        }
+
+        .itb-btn {
+            display: inline-block;
+            border: none;
+            cursor: pointer;
+            text-decoration: none;
+            font: 600 16px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+            color: var(--d-paper);
+            background: var(--d-text);
+            padding: 12px 22px;
+            border-radius: 14px;
+        }
+
+        .itb-btn.ghost {
+            background: transparent;
+            color: var(--d-text);
+            border: 1px solid var(--d-line);
+        }
+
+        .itb-btn.small {
+            font-size: 14px;
+            padding: 8px 14px;
+            border-radius: 10px;
+        }
+
+        .itb-drop .itb-btn {
+            pointer-events: none;
+        }
+
+        .itb-drop-note {
+            display: block;
+            margin-top: 10px;
+            color: var(--d-secondary);
+            font-size: 14px;
+        }
+
+        .itb-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin: 18px 0 0;
+        }
+
+        .itb-link {
+            background: none;
+            border: none;
+            padding: 0;
+            color: var(--d-strong);
+            text-decoration: underline;
+            font: inherit;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        .itb-privacy {
+            display: flex;
+            gap: 10px;
+            margin: 20px 0 0;
+            padding: 14px 16px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--d-line);
+            color: var(--d-strong);
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .itb-panel h2 {
+            font-size: 26px;
+            font-weight: 700;
+            margin: 0 0 8px;
+        }
+
+        .itb-tiles {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .itb-tile {
+            background: var(--d-surface);
+            border: 1px solid var(--d-line);
+            border-radius: 16px;
+            padding: 18px 18px 16px;
+            min-width: 0;
+        }
+
+        .itb-tile.wide {
+            grid-column: 1 / -1;
+        }
+
+        .itb-tile-label {
+            color: var(--d-secondary);
+            font-size: 14px;
+            margin: 0 0 6px;
+        }
+
+        .itb-tile-value {
+            font-size: 40px;
+            font-weight: 800;
+            letter-spacing: -1px;
+            line-height: 1.05;
+            margin: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .itb-tile.wide .itb-tile-value {
+            font-size: 32px;
+        }
+
+        .itb-tile-detail {
+            color: var(--d-strong);
+            font-size: 15px;
+            margin: 6px 0 0;
+        }
+
+        .itb-notes {
+            margin: 14px 0 0;
+        }
+
+        .itb-section-title {
+            font-size: 20px;
+            font-weight: 700;
+            margin: 40px 0 14px;
+        }
+
+        .itb-cards {
+            display: grid;
+            grid-template-columns: 9fr 12fr;
+            gap: 16px;
+            align-items: start;
+        }
+
+        .itb-card figure {
+            margin: 0;
+        }
+
+        .itb-card img {
+            display: block;
+            width: 100%;
+            height: auto;
+            border-radius: 12px;
+            border: 1px solid var(--d-line);
+        }
+
+        .itb-card figcaption {
+            color: var(--d-secondary);
+            font-size: 13px;
+            margin: 8px 0 0;
+        }
+
+        .itb-card .itb-row {
+            margin-top: 8px;
+        }
+
+        .itb-copy {
+            width: 100%;
+            min-height: 92px;
+            resize: vertical;
+            background: var(--d-surface);
+            color: var(--d-text);
+            border: 1px solid var(--d-line);
+            border-radius: 12px;
+            padding: 12px 14px;
+            font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        .itb-get {
+            margin-top: 44px;
+            padding-top: 28px;
+            border-top: 1px solid var(--d-line);
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .itb-get .cta-button {
+            background: var(--d-text);
+            color: var(--d-paper);
+        }
+
+        @media (max-width: 560px) {
+            .itb-stage {
+                padding-top: 32px;
+            }
+
+            .itb-cards {
+                grid-template-columns: 1fr;
+            }
+
+            .itb-tile-value {
+                font-size: 32px;
+            }
+
+            .itb-tile.wide .itb-tile-value {
+                font-size: 26px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header class="site-header">
+        <div class="container">
+            <div class="brand">
+                <a href="/" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;">
+                    <img src="/assets/images/app-icon.png" alt="Liftbook icon" class="brand-icon">
+                    <span class="brand-name">Liftbook</span>
+                </a>
+            </div>
+            <nav>
+                <a href="/get?ct=in-the-books" class="cta-link" id="nav-get">Get the app</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="itb-stage">
+        <div class="container itb-content">
+            <p class="itb-banner" id="banner" hidden></p>
+            <h1 class="itb-title" id="title">in the books</h1>
+            <p class="itb-kicker" id="kicker"></p>
+
+            <noscript>
+                <p class="itb-text">This page needs JavaScript to read your backup. It still never uploads anything.</p>
+            </noscript>
+
+            <!-- 1. the prompt -->
+            <section class="itb-panel" id="intro" hidden>
+                <p class="itb-text" id="intro-text"></p>
+                <p class="itb-muted" id="steps-title" hidden></p>
+                <ol class="itb-steps" id="steps"></ol>
+                <!-- no accept= on purpose: iOS greys out files whose extension
+                     it doesn't know (.liftbook), so the file is checked by
+                     its contents instead -->
+                <label class="itb-drop" id="drop">
+                    <input type="file" id="file">
+                    <span class="itb-btn" id="pick"></span>
+                    <span class="itb-drop-note" id="drop-note"></span>
+                </label>
+                <p class="itb-privacy" id="privacy"></p>
+                <div class="itb-row">
+                    <a class="itb-btn ghost small" id="open-app" href="liftbook://" hidden></a>
+                    <button type="button" class="itb-link" id="demo-link"></button>
+                </div>
+            </section>
+
+            <p class="itb-text" id="reading" hidden></p>
+
+            <!-- 2a. couldn't read it -->
+            <section class="itb-panel" id="error" hidden>
+                <h2 id="error-title"></h2>
+                <p class="itb-text" id="error-body"></p>
+                <button type="button" class="itb-btn" id="error-again"></button>
+            </section>
+
+            <!-- 2b. read it, but nothing for the year -->
+            <section class="itb-panel" id="empty" hidden>
+                <h2 id="empty-title"></h2>
+                <p class="itb-text" id="empty-body"></p>
+                <div class="itb-row" id="empty-years"></div>
+                <div class="itb-row">
+                    <button type="button" class="itb-btn" id="empty-again"></button>
+                </div>
+            </section>
+
+            <!-- 3. the recap -->
+            <section class="itb-panel" id="recap" hidden>
+                <div class="itb-tiles" id="tiles"></div>
+                <p class="itb-muted itb-notes" id="notes"></p>
+                <div class="itb-row" id="years"></div>
+
+                <div id="share-area">
+                    <h2 class="itb-section-title" id="share-title"></h2>
+                    <div class="itb-cards">
+                        <div class="itb-card">
+                            <figure>
+                                <img id="img-story" alt="">
+                                <figcaption id="cap-story"></figcaption>
+                            </figure>
+                            <div class="itb-row">
+                                <button type="button" class="itb-btn small" id="share-story"></button>
+                                <button type="button" class="itb-btn ghost small" id="save-story"></button>
+                            </div>
+                        </div>
+                        <div class="itb-card">
+                            <figure>
+                                <img id="img-post" alt="">
+                                <figcaption id="cap-post"></figcaption>
+                            </figure>
+                            <div class="itb-row">
+                                <button type="button" class="itb-btn small" id="share-post"></button>
+                                <button type="button" class="itb-btn ghost small" id="save-post"></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h2 class="itb-section-title" id="copy-title"></h2>
+                    <textarea class="itb-copy" id="copy-text" readonly></textarea>
+                    <div class="itb-row">
+                        <button type="button" class="itb-btn small" id="copy-btn"></button>
+                        <button type="button" class="itb-btn ghost small" id="copy-link"></button>
+                    </div>
+                    <p class="itb-muted" id="copy-link-note"></p>
+                </div>
+
+                <div class="itb-row">
+                    <button type="button" class="itb-link" id="start-over"></button>
+                </div>
+            </section>
+
+            <div class="itb-get" id="get" hidden>
+                <a href="/get?ct=in-the-books" class="cta-button primary" id="get-btn" aria-label="Download on the App Store">
+                    <span class="apple-logo" aria-hidden="true"></span>
+                    <span class="cta-lines">
+                        <small>Download on the</small>
+                        <strong>App Store</strong>
+                    </span>
+                </a>
+                <p class="itb-muted" id="get-note"></p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container footer-grid">
+            <div class="brand foot-brand">
+                <span class="brand-name">Liftbook</span>
+            </div>
+            <div class="meta">
+                <span>© <span id="year"></span> Liftbook</span>
+                <a href="/privacy.html" class="muted">Privacy</a>
+                <a href="/contact.html" class="muted">Contact</a>
+            </div>
+        </div>
+    </footer>
+
+    <script src="/in-the-books-config.js"></script>
+    <script src="/in-the-books-stats.js"></script>
+    <script src="/in-the-books.js"></script>
+</body>
+
+</html>
