@@ -73,6 +73,8 @@ window.YEAR_REVIEW = {
         statHeaviestNote: 'The biggest number in a weight column, as you wrote it',
         skippedNoDate: 'Skipped {count} with no readable date.',
         exportedOn: 'From your backup saved {date}.',
+        // a backup saved before the year is over: the recap stops that day
+        exportedPartial: '{year} so far: January 1 through {date}, when this backup was saved.',
 
         shareTitle: 'Share it',
         shareStory: 'Story · 1080×1920',
@@ -80,7 +82,7 @@ window.YEAR_REVIEW = {
         shareButton: 'Share',
         saveButton: 'Save image',
         copyLinkButton: 'Copy link',
-        copied: 'Link copied. It carries only these numbers, never your backup.',
+        copied: 'Link copied. It carries only the stats shown here, movement names and first lift title included. Never your backup.',
         otherYears: 'Other years in this backup:',
         startOver: 'Start over',
 
@@ -95,10 +97,11 @@ window.YEAR_REVIEW = {
         // on the cards; the "liftbook" wordmark stays lowercase, as on the app's own cards
         cardFooter: 'liftbookapp.com',
         cardDemo: 'Demo · made-up lifts',
+        cardThrough: 'Through {date}',
         cardHeaviest: 'Heaviest set',
         cardVolume: '{count} volume',
         cardWeeks: '{count} weeks, {streak} in a row',
-        cardPrs: '🔥 {count} PRs',
+        cardPrs: '🔥 {count}',   // {count} is "1 PR" / "42 PRs"
         getApp: 'Get Liftbook',
         getAppNote: 'Liftbook is a simple lifting tracker. Like a notebook, just better.'
     }

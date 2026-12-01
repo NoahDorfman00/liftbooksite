@@ -6,7 +6,8 @@
 // fetched or sent (the page's CSP has connect-src 'none'), there are no
 // analytics and no external scripts, and every string from the file goes
 // into the page through textContent only. A share link carries just the
-// computed numbers, in the URL fragment, which browsers never send.
+// computed stats (numbers, plus the movement names and first lift's title
+// they mention), in the URL fragment, which browsers never send.
 (function () {
     'use strict';
 
@@ -39,6 +40,13 @@
         if (!m) return iso;
         var month = Y.MONTHS[Number(m[2]) - 1];
         return (long ? month : month.slice(0, 3)) + ' ' + Number(m[3]);
+    }
+    // the local calendar day of an ISO timestamp, as yyyy-mm-dd; null if unreadable
+    function savedDay(iso) {
+        var d = iso ? new Date(iso) : null;
+        if (!d || isNaN(d.getTime())) return null;
+        function two(n) { return (n < 10 ? '0' : '') + n; }
+        return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
     }
     function heaviestValue(h) { return h.reps ? h.weight + ' × ' + h.reps : h.weight; }
 
@@ -188,11 +196,18 @@
         }
         var notes = [];
         if (stats.noDate) notes.push(fill(C.skippedNoDate, { count: plural(stats.noDate, 'lift') }));
-        if (current.exportedAt && /^\d{4}-\d{2}-\d{2}/.test(current.exportedAt)) {
-            notes.push(fill(C.exportedOn, { date: dayLabel(current.exportedAt, true) + ', ' + current.exportedAt.slice(0, 4) }));
+        // When the backup was saved, on this device's clock (the file's
+        // timestamp is UTC, which can be a day off). A backup saved partway
+        // through the recap's year only covers the year up to that day, so
+        // the page and the cards say so.
+        var saved = savedDay(current.exportedAt);
+        var through = saved && saved.slice(0, 4) === String(year) ? saved : null;
+        if (saved) {
+            notes.push(fill(through ? C.exportedPartial : C.exportedOn,
+                { date: dayLabel(saved, true) + ', ' + saved.slice(0, 4), year: year }));
         }
         yearButtons('years', year);
-        renderRecap(stats, { demo: current.demo, notes: notes.join(' ') });
+        renderRecap(stats, { demo: current.demo, notes: notes.join(' '), through: through });
     }
 
     // --- the recap -----------------------------------------------------------
@@ -222,7 +237,7 @@
     }
 
     function renderRecap(stats, opts) {
-        shown = { stats: stats, demo: !!opts.demo, shared: !!opts.shared };
+        shown = { stats: stats, demo: !!opts.demo, shared: !!opts.shared, through: opts.through || null };
         var tiles = $('tiles');
         tiles.textContent = '';
         statRows(stats).forEach(function (r) {
@@ -258,7 +273,7 @@
         setText('start-over', opts.shared ? C.makeYours : C.startOver);
         show('recap', { demo: opts.demo, shared: opts.shared, year: stats.year });
         if (!opts.shared) {
-            drawCards(stats, opts.demo);
+            drawCards(stats, opts.demo, shown.through);
         }
     }
 
@@ -397,7 +412,7 @@
     // month, then a few one-line stats. Everything sits on a twelve-rule
     // page under the header, so story and post are the same drawing at two
     // rule pitches.
-    function drawCard(kind, s, demo) {
+    function drawCard(kind, s, demo, through) {
         var f = FRAMES[kind], col = cardColors();
         var W = CARD_W, H = f.height, right = W - CARD_LEFT, inner = right - CARD_LEFT;
         var canvas = document.createElement('canvas');
@@ -451,7 +466,8 @@
         for (var y = firstRule; y < H; y += pitch) ctx.fillRect(0, Math.round(y) - 1, W, 2);
 
         // on the first rule, where the app writes the date
-        if (demo) write(C.cardDemo, CARD_LEFT, firstRule, f.dateSize, col.secondary);
+        var tag = demo ? C.cardDemo : through ? fill(C.cardThrough, { date: dayLabel(through, false) }) : '';
+        if (tag) write(tag, CARD_LEFT, firstRule, f.dateSize, col.secondary);
 
         // the count, written big
         var count = num(s.lifts);
@@ -498,18 +514,18 @@
 
         // footer, on the last rule: PRs (as the app marks them) and the domain
         write(C.cardFooter, right, rule(12), f.urlSize, col.secondary, 'right');
-        if (s.prs) write(fill(C.cardPrs, { count: num(s.prs) }), CARD_LEFT, rule(12), f.summarySize, col.ink);
+        if (s.prs) write(fill(C.cardPrs, { count: plural(s.prs, 'PR') }), CARD_LEFT, rule(12), f.summarySize, col.ink);
         ctx.textAlign = 'left';
         return canvas;
     }
 
-    function drawCards(s, demo) {
+    function drawCards(s, demo, through) {
         $('img-story').alt = nameFor(s.year) + ' story card';
         $('img-post').alt = nameFor(s.year) + ' post card';
         var fontReady = document.fonts && document.fonts.load ? document.fonts.load('50px Schoolbell').catch(function () {}) : Promise.resolve();
         Promise.all([fontReady, barbellReady]).then(function () {
             ['story', 'post'].forEach(function (kind) {
-                drawCard(kind, s, demo).toBlob(function (blob) {
+                drawCard(kind, s, demo, through).toBlob(function (blob) {
                     if (!blob) return;
                     if (cards[kind]) URL.revokeObjectURL(cards[kind].url);
                     cards[kind] = { blob: blob, url: URL.createObjectURL(blob) };
@@ -522,7 +538,7 @@
     // the cards follow light/dark, so redraw them when it flips
     if (darkQuery && darkQuery.addEventListener) {
         darkQuery.addEventListener('change', function () {
-            if (shown && !shown.shared) drawCards(shown.stats, shown.demo);
+            if (shown && !shown.shared) drawCards(shown.stats, shown.demo, shown.through);
         });
     }
 
