@@ -19,8 +19,7 @@ window.YEAR_REVIEW = {
     appStoreCt: 'in-the-books',         // App Store campaign token: /get?ct=in-the-books
 
     copy: {
-        kicker: 'a little recap of your year',
-        intro: 'your year of lifting, from your own liftbook backup.',
+        intro: 'your year of lifting, from the backup on your phone.',
         stepsTitle: 'how',
         steps: [
             'open liftbook',
@@ -31,12 +30,12 @@ window.YEAR_REVIEW = {
         openApp: 'open liftbook',
         pick: 'choose your backup',
         drop: 'or drop the .liftbook file here',
-        privacy: 'your backup never leaves this device. this page reads the file right here in your browser — nothing is uploaded, sent or saved anywhere.',
+        privacy: 'your backup never leaves this device. this page reads the file right here in your browser. nothing is uploaded, sent, or saved anywhere.',
         demoLink: 'see a demo with made-up lifts',
         reading: 'reading…',
 
-        demoBanner: 'demo — made-up lifts, not anyone’s real history',
-        sharedBanner: 'a recap someone shared — these numbers came from their own backup',
+        demoBanner: "demo. made-up lifts, not anyone's real history",
+        sharedBanner: 'a recap someone shared. these numbers came from their own backup',
         makeYours: 'make your own',
 
         errorUnreadable: 'that file couldn’t be read',
@@ -73,7 +72,7 @@ window.YEAR_REVIEW = {
         copyTitle: 'or paste this',
         copyButton: 'copy text',
         copyLinkButton: 'copy link',
-        copyLinkNote: 'the link carries only these numbers, in the part of the url after #, which browsers never send to a server.',
+        copyLinkNote: 'the link carries only these numbers, in the part of the url after #. browsers never send that part to a server.',
         copied: 'copied',
         otherYears: 'other years in this backup:',
         startOver: 'start over',
@@ -82,6 +81,6 @@ window.YEAR_REVIEW = {
         shareText: '{name}: {list}.',
         cardFooter: 'liftbookapp.com',
         getApp: 'get liftbook',
-        getAppNote: 'liftbook is a simple lifting tracker. like a notebook — just better.'
+        getAppNote: 'liftbook is a simple lifting tracker. like a notebook, just better.'
     }
 };

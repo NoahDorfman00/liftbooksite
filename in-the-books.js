@@ -91,8 +91,6 @@
         var year = opts.year || CFG.year || NOW_YEAR;
         setText('title', nameFor(year));
         document.title = nameFor(year) + ' – Liftbook';
-        setText('kicker', panel === 'intro' ? C.kicker : '');
-        $('kicker').hidden = panel !== 'intro';
         $('get').hidden = !(opts.shared || panel === 'recap');
         window.scrollTo(0, 0);
     }
