@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<!--
+    Draws assets/images/social-in-the-books.png, the link preview image for
+    /in-the-books. Not part of the site (scripts/ is not deployed).
+
+    The title carries the year, so remake it each year (?year=2027):
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+        --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630 \
+        --virtual-time-budget=4000 --allow-file-access-from-files \
+        --screenshot=assets/images/social-in-the-books.png \
+        "file://$PWD/scripts/social-in-the-books.html?year=2026"
+
+    Then bump the ?v= on the og:image and twitter:image tags in
+    in-the-books.html, since link previews are cached hard.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+    @font-face { font-family: Schoolbell; src: url('../assets/fonts/Schoolbell-Regular.ttf'); }
+    html, body { margin: 0; background: #fff; }
+    canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1200" height="630"></canvas>
+<script>
+(function () {
+    'use strict';
+    var year = (/[?&]year=(\d{4})/.exec(location.search) || [])[1] || new Date().getFullYear();
+    var W = 1200, H = 630, LEFT = 84, RIGHT = W - 84;
+    var PAPER = '#fff', INK = '#333', SECOND = '#666', RULE = '#e0e0e0';
+    var HAND = 'Schoolbell, cursive';
+    var LOGO_ASPECT = 805 / 384;
+    // a made-up year: its shape only, no numbers are shown
+    var MONTHS = [9, 12, 15, 11, 14, 17, 13, 10, 16, 19, 15, 12];
+    var LETTERS = 'JFMAMJJASOND';
+
+    var ctx = document.getElementById('c').getContext('2d');
+    function hand(size) { ctx.font = size + 'px ' + HAND; }
+    function write(text, x, y, px, color, align) {
+        hand(px);
+        ctx.fillStyle = color;
+        ctx.textAlign = align || 'left';
+        ctx.fillText(text, x, y);
+    }
+
+    // hatch, jitter and pencilBar are the share cards' (in-the-books.js)
+    function hatch(color) {
+        var c = document.createElement('canvas');
+        c.width = c.height = 12;
+        var x = c.getContext('2d');
+        x.strokeStyle = color;
+        x.lineWidth = 2.6;
+        x.lineCap = 'square';
+        x.beginPath();
+        x.moveTo(0, 12); x.lineTo(12, 0);
+        x.moveTo(-3, 3); x.lineTo(3, -3);
+        x.moveTo(9, 15); x.lineTo(15, 9);
+        x.stroke();
+        return ctx.createPattern(c, 'repeat');
+    }
+    function jitter(seed) {
+        var x = Math.sin(seed * 12.9898) * 43758.5453;
+        return (x - Math.floor(x)) * 2 - 1;
+    }
+    function pencilBar(x, bottom, width, height, seed, color, fill) {
+        var stroke = 4, r = Math.min(10, width / 2, height / 2), top = bottom - height;
+        function w(k) { return jitter(seed * 13 + k) * Math.max(1, stroke * 0.45); }
+        var l = x + w(1), rt = x + width + w(2), yt = top + w(3), yb = bottom + w(4);
+        ctx.beginPath();
+        ctx.moveTo(l + r, yt);
+        ctx.quadraticCurveTo((l + rt) / 2, yt + w(5), rt - r, yt + w(6) * 0.5);
+        ctx.quadraticCurveTo(rt, yt, rt, yt + r);
+        ctx.quadraticCurveTo(rt + w(7), (yt + yb) / 2, rt, yb - r);
+        ctx.quadraticCurveTo(rt, yb, rt - r, yb);
+        ctx.quadraticCurveTo((l + rt) / 2, yb + w(8), l + r, yb);
+        ctx.quadraticCurveTo(l, yb, l, yb - r);
+        ctx.quadraticCurveTo(l + w(9), (yt + yb) / 2, l, yt + r);
+        ctx.quadraticCurveTo(l, yt, l + r, yt);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = stroke;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+    }
+
+    function draw(barbell) {
+        var FIRST = 200, PITCH = 66;
+        function rule(n) { return FIRST + n * PITCH; }
+
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = PAPER;
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = RULE;
+        for (var y = FIRST; y < H; y += PITCH) ctx.fillRect(0, y - 1, W, 2);
+
+        // brand lockup, top right
+        var logoH = 76, logoW = logoH * LOGO_ASPECT, logoX = RIGHT - logoW, capTop = 62;
+        ctx.drawImage(barbell, logoX, capTop, logoW, logoH);
+        write('liftbook', logoX + logoW / 2, capTop + logoH + 40, 42, INK, 'center');
+
+        // title, top left
+        var title = year + ' in the books', size = 124;
+        for (hand(size); ctx.measureText(title).width > logoX - 70 - LEFT; hand(size)) size -= 1;
+        write(title, LEFT, capTop + 0.752 * size + (124 - size) * 0.4, size, INK);
+
+        // a bar a month, standing on a rule
+        var inner = RIGHT - LEFT, barW = 54, gap = (inner - 12 * barW) / 11;
+        var base = rule(4), tall = 3.55 * PITCH, most = Math.max.apply(null, MONTHS);
+        var pattern = hatch(INK);
+        for (var m = 0; m < 12; m++) {
+            var bx = LEFT + m * (barW + gap);
+            pencilBar(bx, base, barW, tall * MONTHS[m] / most, m + 1, INK, pattern);
+            write(LETTERS.charAt(m), bx + barW / 2, base + 46, 36, SECOND, 'center');
+        }
+
+        // footer, on the last rule
+        write('Your year of lifting, in one page', LEFT, rule(6), 40, INK);
+        write('liftbookapp.com', RIGHT, rule(6), 34, SECOND, 'right');
+    }
+
+    var barbell = new Image();
+    barbell.onload = function () {
+        document.fonts.load('50px Schoolbell').then(function () { draw(barbell); });
+    };
+    barbell.src = '../assets/images/barbell.png';
+})();
+</script>
+</body>
+</html>
